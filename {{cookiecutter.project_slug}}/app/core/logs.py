@@ -42,12 +42,15 @@ class InterceptHandler(logging.Handler):
 def configure_logging(settings: Settings) -> None:
     """Send every log record to stderr through loguru as text.
 
+    Tracebacks leave out the values of variables, which can hold secrets.
+
     Replaces earlier handlers, so calling it again reconfigures logging.
     """
     logger.remove()
     logger.add(
         sys.stderr,
         level=settings.log_level,
+        diagnose=False,
     )
     logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)
     for name in FRAMEWORK_LOGGERS:

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 MESSAGE = "something happened"
+CALLER_NAME = "Ada Lovelace"
 
 
 @pytest.fixture(autouse=True)
@@ -25,6 +26,26 @@ def _restore_logging() -> Iterator[None]:
     logger.remove()
     root.handlers = handlers
     root.setLevel(level)
+
+
+def fail_for(name: str) -> None:
+    """Fail on a line that uses the name, as request code might."""
+    raise ValueError(len(name))
+
+
+def test_tracebacks_leave_out_variable_values(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A logged traceback does not show what its variables held."""
+    configure_logging(Settings())
+    try:
+        fail_for(CALLER_NAME)
+    except ValueError:
+        logging.getLogger("some.library").exception(MESSAGE)
+
+    logged = capsys.readouterr().err
+    assert "fail_for" in logged
+    assert CALLER_NAME not in logged
 
 
 def test_standard_library_records_reach_loguru() -> None:
