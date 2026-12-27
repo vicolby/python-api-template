@@ -1,7 +1,9 @@
 """Settings, read from the environment."""
 
 import functools
+from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +17,20 @@ class Settings(BaseSettings):
 
     app_name: str = {{ cookiecutter.project_name | string_literal }}
     debug: bool = False
+
+    log_level: Literal[
+        "DEBUG",
+        "INFO",
+        "WARNING",
+        "ERROR",
+        "CRITICAL",
+    ] = "INFO"
+    log_json: bool = False
+
+    otel_enabled: bool = False
+    otel_endpoint: str = "http://localhost:4318/v1/traces"
+
+    database_url: SecretStr = SecretStr("sqlite:///app.db")
 
 
 @functools.cache

@@ -5,12 +5,15 @@ __pycache__/
 
 # Tool caches
 .coverage
+.hypothesis/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+mutants/
 
-# Local settings
+# Local settings and data
 .env
+*.db
 .idea/
 .vscode/
 .DS_Store

@@ -6,16 +6,24 @@ readme = "README.md"
 authors = [{ name = {{ cookiecutter.author_name | string_literal }}, email = {{ cookiecutter.author_email | string_literal }} }]
 requires-python = ">=3.14"
 dependencies = [
+  "alembic>=1.20.1",
   "fastapi>=0.168.5",
+  "loguru>=0.8.0",
+  "opentelemetry-exporter-otlp-proto-http>=1.46.2",
+  "opentelemetry-instrumentation-fastapi>=0.67b2",
+  "opentelemetry-sdk>=1.46.2",
   "pydantic>=2.14.4",
   "pydantic-settings>=2.16.4",
   "returns>=0.31.0",
+  "sqlalchemy>=2.1.10",
   "uvicorn>=0.58.0",
 ]
 
 [dependency-groups]
 dev = [
   "httpx2>=2.18.2",
+  "hypothesis>=6.179.0",
+  "mutmut>=3.10.0",
   "mypy>=2.5.0",
   "pre-commit>=4.7.0",
   "pytest>=9.2.0",
@@ -33,6 +41,8 @@ package = false
 [tool.ruff]
 target-version = "py314"
 line-length = 80
+# mutmut's copy of the project, and the migrations Alembic generates.
+extend-exclude = ["alembic/versions", "mutants"]
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -44,13 +54,24 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"alembic/env.py" = [
+  "INP001", # alembic/ is a script folder, and a package would shadow Alembic
+]
+"app/db/mixin.py" = [
+  "TC003", # SQLAlchemy reads the Mapped[...] annotations at runtime
+]
 "tests/**/*.py" = [
   "S101", # pytest asserts with `assert`
 ]
 
 [tool.ruff.lint.flake8-type-checking]
 # FastAPI and pydantic read these annotations at runtime.
-runtime-evaluated-base-classes = ["app.core.schemas.BaseSchema", "pydantic.BaseModel"]
+runtime-evaluated-base-classes = [
+  "app.core.schemas.BaseSchema",
+  "app.db.base.Base",
+  "app.db.mixin.TimestampMixin",
+  "pydantic.BaseModel",
+]
 runtime-evaluated-decorators = [
   "fastapi.APIRouter.delete",
   "fastapi.APIRouter.get",
@@ -59,12 +80,17 @@ runtime-evaluated-decorators = [
   "fastapi.APIRouter.put",
 ]
 
+[tool.ruff.lint.isort]
+# The alembic/ folder is not the Alembic package.
+known-third-party = ["alembic"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
 [tool.mypy]
 python_version = "3.14"
 strict = true
+exclude = ["^mutants/"]
 warn_unreachable = true
 enable_error_code = [
   "deprecated",
@@ -89,6 +115,12 @@ plugins = [
 init_forbid_extra = true
 init_typed = true
 warn_required_dynamic_aliases = true
+
+[tool.mutmut]
+source_paths = ["app/"]
+pytest_add_cli_args_test_selection = ["tests/"]
+# mutmut runs the tests in a copy of the project: give it the migrations too.
+also_copy = ["alembic/", "alembic.ini"]
 
 [tool.pytest.ini_options]
 addopts = ["--strict-markers"]

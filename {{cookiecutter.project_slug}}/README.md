@@ -2,7 +2,7 @@
 
 {{ cookiecutter.project_description }}
 
-A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: services return `Result` from [returns](https://github.com/dry-python/returns).
+A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: services return `Result` from [returns](https://github.com/dry-python/returns). Modules talk to each other through events on a message hub, logs go through [loguru](https://github.com/Delgan/loguru), traces through OpenTelemetry, and the database is set up with SQLAlchemy and Alembic.
 
 ## Start
 
@@ -11,6 +11,7 @@ Install [uv](https://docs.astral.sh/uv/) and june (`brew install vicolby/tap/jun
 ```sh
 git init && make install   # dependencies from uv.lock, plus the pre-commit hooks
 make run                   # http://127.0.0.1:8000/docs
+make migrate               # apply the database migrations
 make check                 # lint, typecheck, test, june verify
 ```
 
@@ -20,6 +21,9 @@ make check                 # lint, typecheck, test, june verify
 | `make typecheck` | `mypy` in strict mode, with the returns and pydantic plugins |
 | `make test` | `pytest` with strict markers |
 | `make coverage` | Optional branch coverage report, with no coverage threshold |
+| `make mutate` | Optional [mutmut](https://github.com/boxed/mutmut) run: changes `app/` and reports the changes no test notices |
+| `make migrate` | `alembic upgrade head`: applies every database migration |
+| `make migration m="add notes"` | `alembic revision --autogenerate`: writes a migration from the changes to the ORM models |
 | `make june-verify` | `june verify`: every rule in `.june/rules` against its examples |
 | `make june` | `june verify`, then judges this branch against the default branch |
 | `make format` | `ruff format` and `ruff check --fix` |
@@ -30,23 +34,48 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main
 
 ```text
 app/
-├── main.py            # create_app() and the ASGI app
-├── routes.py          # registers every router
-├── core/              # shared: settings, base schemas, Result helpers, health route
+├── main.py             # create_app() and the ASGI app
+├── routes.py           # registers every router
+├── hub.py              # MessageHub: passes each event to its handlers
+├── core/               # shared: settings, logs, traces, events, base schemas, health route
+├── db/                 # SQLAlchemy base, mixins, engine and sessions
 └── modules/
-    └── greetings/     # stateless example module
-        ├── routes.py  # HTTP: maps the service Result to responses
-        ├── schemas.py # pydantic API schemas
-        ├── models.py  # the greeting value
-        └── service.py # pure validation, returning Result
-tests/                 # mirrors app/
+    └── greetings/      # stateless example module
+        ├── routes.py   # HTTP: maps the service Result to responses
+        ├── schemas.py  # pydantic API schemas
+        ├── models.py   # the greeting value and the GreetingCreated event
+        ├── service.py  # GreetingService: validates, returns Result, announces events
+        └── handlers.py # how the module reacts to events
+alembic/                # database migrations, configured by alembic.ini
+tests/                  # mirrors app/
 ├── core/
+├── db/
 └── modules/greetings/
 ```
 
 `POST /greetings` accepts `{"name": "Ada"}` and returns `{"message": "Hello, Ada!"}`. Blank names return HTTP 422. The service stores no request data.
 
-A new module is a copy of `greetings/` and its tests, registered in `app/routes.py`. Generic modules shared across projects, such as `auth` or `users`, may sit directly in `app/` with the same files and tests in `tests/<module>/`. Modules may use either `service.py` or `services.py`. Shared packages may include `core/`, `db/`, `extensions/`, `services/` and `utils/`; `config.py`, `exceptions.py` and `hub.py` may sit directly in `app/`.
+A new module is a copy of `greetings/` and its tests, registered in `app/routes.py`. Generic modules shared across projects, such as `auth` or `users`, may sit directly in `app/` with the same files and tests in `tests/<module>/`. Modules may use either `service.py` or `services.py`. Shared packages may include `core/`, `db/`, `extensions/`, `services/` and `utils/`; `config.py` and `exceptions.py` may sit directly in `app/`.
+
+## Services and events
+
+A service is a frozen dataclass, `@dataclass(frozen=True, eq=False, slots=True)`, built with what it needs and holding no request state. `GreetingService` gets `publish`, the function that announces an event, and the route builds it with `MessageHub.publish`.
+
+When a service creates something other modules care about, it publishes an event: a frozen dataclass that subclasses `app.core.events.Event` and lives in the module's `models.py`. `app/hub.py` lists which handler functions, from the `handlers.py` of any module, react to each event type. A service never imports another module, and does not import the hub, which would make an import cycle. Handlers run synchronously, in the request that published the event.
+
+To react to an event from another module, write a function in your `handlers.py` and add it to `MessageHub.handlers`.
+
+## Logs and traces
+
+`create_app()` sends every log record, including uvicorn's, through loguru: text by default, JSON lines with `{{ cookiecutter.__env_prefix }}LOG_JSON=true`, filtered by `{{ cookiecutter.__env_prefix }}LOG_LEVEL`. Log with `from loguru import logger`.
+
+Set `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true` to trace every request with OpenTelemetry and export the spans over OTLP/HTTP to `{{ cookiecutter.__env_prefix }}OTEL_ENDPOINT` (default `http://localhost:4318/v1/traces`).
+
+## Database
+
+`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the engine and `get_session`, a FastAPI dependency giving each request its own session. Pass that session to the services that need it, and commit in the code that owns the transaction. The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, SQLite in `app.db` by default.
+
+Alembic reads `Base.metadata` and the same URL. Define a model in a module's `orm.py` and import it from code the module's routes reach, so that importing `app.routes` registers it, then run `make migration m="add notes"`, review the new file in `alembic/versions/`, and `make migrate`. A test fails when the models differ from the migrations.
 
 ## june rules
 
@@ -54,9 +83,10 @@ A new module is a copy of `greetings/` and its tests, registered in `app/routes.
 
 | Rule | Enforces |
 | --- | --- |
-| `LAYOUT01` | `app/` holds its entry points, `core/` and `modules/`, and allows the reference's app-level files and packages |
-| `LAYOUT02`, `LAYOUT03` | business and generic modules have routes, schemas and mirrored tests; both service spellings are allowed |
+| `LAYOUT01` | `app/` holds its entry points, `hub.py`, `core/`, `db/` and `modules/`, and allows the reference's other app-level files and packages |
+| `LAYOUT02`, `LAYOUT03` | business and generic modules have routes, schemas, handlers and mirrored tests; both service spellings are allowed |
 | `LAYOUT05`, `LAYOUT06` | `tests/` mirrors `app/` |
+| `LAYOUT07` | `app/db/` holds the declarative base and the engine |
 | `LAYER01`, `LAYER10`, `LAYER11`, `LAYER12`, `LAYER13` | shared and infrastructure packages (`core`, `db`, `utils`, `extensions`, `services`) do not import business modules or app entry points |
 | `CYCLE01`, `CYCLE02` | dependency cycles between business modules and between generic modules are rejected using a module graph for each layout; cycles between files inside one module are allowed |
 

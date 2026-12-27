@@ -1,0 +1,40 @@
+"""The shared timestamp columns."""
+
+from typing import TYPE_CHECKING
+
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+from app.db.engine import create_db_engine
+from app.db.mixin import TimestampMixin
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+
+class OtherBase(DeclarativeBase):
+    """A base of its own, so the test table stays out of the migrations."""
+
+
+class Note(TimestampMixin, OtherBase):
+    """A model that only has an id and the timestamps."""
+
+    __tablename__ = "note"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
+def test_timestamps_are_set_by_the_database() -> None:
+    """A new row has both timestamps without the code setting them."""
+    engine = create_db_engine("sqlite://")
+    OtherBase.metadata.create_all(engine)
+
+    with Session(engine) as session:
+        session.add(Note())
+        session.commit()
+        note = session.scalars(select(Note)).one()
+        created_at: datetime = note.created_at
+        updated_at: datetime = note.updated_at
+
+    assert created_at is not None
+    assert updated_at is not None

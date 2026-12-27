@@ -1,4 +1,4 @@
-.PHONY: install run format lint typecheck test coverage june-verify june check
+.PHONY: install run migrate migration format lint typecheck test coverage mutate june-verify june check
 
 install:  ## Install the locked dependencies and the git hooks
 	uv sync --locked
@@ -6,6 +6,12 @@ install:  ## Install the locked dependencies and the git hooks
 
 run:  ## Serve the app with reload
 	uv run --locked uvicorn app.main:app --reload
+
+migrate:  ## Apply every database migration
+	uv run --locked alembic upgrade head
+
+migration:  ## Write a migration from the model changes: make migration m="add notes"
+	uv run --locked alembic revision --autogenerate -m "$(m)"
 
 format:  ## Format and autofix
 	uv run --locked ruff format .
@@ -24,6 +30,9 @@ test:  ## pytest
 
 coverage:  ## Optional branch coverage report
 	uv run --locked pytest --cov=app --cov-branch --cov-report=term-missing
+
+mutate:  ## Optional mutation testing: do the tests notice changed code?
+	uv run --locked mutmut run
 
 june-verify:  ## Check the june rules against their examples
 	june verify
