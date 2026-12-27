@@ -1,0 +1,8 @@
+id: LAYOUT01
+valid:
+  - [app/__init__.py, app/main.py, app/routes.py, app/core/config.py, app/modules/__init__.py]
+  - [app/__init__.py, app/main.py, app/routes.py, app/core/config.py, app/modules/__init__.py, app/exceptions.py, app/hub.py, app/db/engine.py]
+  - [app/__init__.py, app/config.py, app/exceptions.py, app/routes.py, app/hub.py, app/main.py, app/auth/routes.py, app/auth/schemas.py, app/auth/models.py, app/auth/permissions.py, app/auth/exceptions.py, app/auth/service.py, app/auth/utils.py, app/core/routes.py, app/core/services.py, app/users/routes.py, app/users/services.py, app/tenants/routes.py, app/tenants/services.py, app/extensions/logs.py, app/extensions/middleware.py, app/services/mailer.py, app/services/filesystem.py, app/db/mixin.py, app/db/base.py, app/db/engine.py, app/utils/schemas.py, app/utils/helpers.py, app/modules/module_a/models.py, app/modules/module_a/routes.py, app/modules/module_a/schemas.py]
+invalid:
+  - [app/__init__.py, app/main.py, app/core/config.py, app/modules/__init__.py]
+  - [app/__init__.py, app/main.py, app/routes.py, app/core/config.py, app/modules/__init__.py, app/helpers.py]

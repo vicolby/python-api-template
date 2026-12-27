@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  JUNE_VERSION: 0.6.0
+  # sha256 of https://github.com/vicolby/june/releases/download/v0.6.0/install.sh
+  JUNE_INSTALL_SHA256: 8aa68c6275943d5fca43c2bd5e99bb8a1d2996e766e69910416e8e8441257524
+
+jobs:
+  generated-project:
+    name: generated project (Python 3.14)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install june and ast-grep
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -eu
+          curl -fsSL -o install.sh "https://github.com/vicolby/june/releases/download/v${JUNE_VERSION}/install.sh"
+          echo "${JUNE_INSTALL_SHA256}  install.sh" | sha256sum --check --strict
+          export npm_config_prefix="$RUNNER_TEMP/june-npm"
+          JUNE_INSTALL_DIR="$RUNNER_TEMP/june-bin" JUNE_INSTALL_AST_GREP=1 sh install.sh
+          echo "$RUNNER_TEMP/june-bin" >> "$GITHUB_PATH"
+          echo "$npm_config_prefix/bin" >> "$GITHUB_PATH"
+
+      - name: Test generation contracts
+        run: uv run --no-project --python 3.14 --with cookiecutter==2.7.1 python -m unittest discover -s tests
+
+      - name: Generate a project
+        run: >-
+          uvx cookiecutter==2.7.1 --no-input . --output-dir "$RUNNER_TEMP/out"
+
+      - run: uv sync --locked
+        working-directory: ${{ runner.temp }}/out/my-service
+      - run: make lint
+        working-directory: ${{ runner.temp }}/out/my-service
+      - run: make typecheck
+        working-directory: ${{ runner.temp }}/out/my-service
+      - run: make test
+        working-directory: ${{ runner.temp }}/out/my-service
+      - run: june verify
+        working-directory: ${{ runner.temp }}/out/my-service
+
+      - name: Judge the whole generated tree with june
+        working-directory: ${{ runner.temp }}/out/my-service
+        run: |
+          set -eu
+          git init --quiet --initial-branch main
+          git -c user.name=ci -c user.email=ci@example.invalid commit --quiet --allow-empty -m base
+          git add --all
+          git -c user.name=ci -c user.email=ci@example.invalid commit --quiet -m "generated project"
+          june --base HEAD~1

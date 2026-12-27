@@ -1,0 +1,10 @@
+# wemake-python-styleguide runs through flake8, after ruff.
+# Every WPS rule is on; ruff owns everything else (pycodestyle, pyflakes, ...).
+[flake8]
+format = wemake
+show-source = true
+statistics = false
+doctests = true
+select = WPS, E999
+extend-exclude =
+  .venv

@@ -1,0 +1,6 @@
+id: LAYOUT06
+valid:
+  - [app/core/config.py, tests/core/__init__.py, tests/core/test_config.py]
+invalid:
+  - [app/core/config.py, tests/core/test_config.py]
+  - [app/core/config.py, tests/settings/__init__.py, tests/settings/test_config.py]
