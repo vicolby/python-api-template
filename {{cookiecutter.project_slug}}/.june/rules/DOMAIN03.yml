@@ -16,6 +16,14 @@ rule:
       regex: '^((\w+\.)*(random|secrets)\.\w+|(\w+\.)*uuid\.uuid(1|4|6|7)|(\w+\.)*os\.urandom)$'
     - kind: call
       regex: '^(\w+\.)*Random\(\s*(None)?\s*\)$'
+    - kind: identifier
+      regex: '^Random$'
+      not:
+        any:
+          - inside: {kind: type, stopBy: end}
+          - inside: {kind: import_from_statement, stopBy: end}
+          - inside: {kind: call, field: function}
+          - inside: {kind: attribute, field: attribute}
     # The environment.
     - kind: attribute
       regex: '^(\w+\.)*os\.(environ|environb|getenv|getenvb|putenv|unsetenv)$'
