@@ -1,40 +1,66 @@
 id: CYCLE01
 valid:
   - files:
-      app/modules/orders/service.py: "from app.modules.billing import service"
+      app/modules/orders/service.py: "from app.modules.billing import models"
+      app/modules/billing/models.py: ""
       app/modules/billing/service.py: "from app.core import schemas"
       app/core/schemas.py: ""
-  - files: # a type-only import is no edge
-      app/modules/orders/service.py: "from app.modules.billing import service"
-      app/modules/billing/service.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.modules.orders import service"
   - files:
-      app/users/service.py: "from app.modules.billing import service"
-      app/modules/billing/service.py: "from app.core import schemas"
-      app/core/schemas.py: ""
-  - files: # a type-only import is no edge
-      app/users/service.py: "from app.modules.billing import service"
-      app/modules/billing/service.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.users import service"
+      app/modules/orders/service.py: "from . import models"
+      app/modules/orders/models.py: "from . import service"
   - files:
-      app/orders/service.py: "from app.billing import service"
-      app/billing/service.py: "from app.core import schemas"
+      app/modules/orders/service.py: "from app.modules.billing import models"
+      app/modules/orders/models.py: ""
+      app/modules/billing/service.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.modules.orders import models"
+      app/modules/billing/models.py: ""
+  - files:
+      app/modules/orders/services.py: "from app.modules.billing import models"
+      app/modules/billing/models.py: ""
+      app/modules/billing/services.py: "from app.core import schemas"
       app/core/schemas.py: ""
-  - files: # a type-only import is no edge
-      app/orders/service.py: "from app.billing import service"
-      app/billing/service.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.orders import service"
+  - files:
+      app/modules/orders/services.py: "from . import models"
+      app/modules/orders/models.py: "from . import services"
+  - files:
+      app/modules/orders/services.py: "from app.modules.billing import models"
+      app/modules/orders/models.py: ""
+      app/modules/billing/services.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.modules.orders import models"
+      app/modules/billing/models.py: ""
+  - files:
+      app/orders/service.py: "from app.billing import models"
+      app/orders/models.py: ""
+      app/billing/service.py: "from app.orders import models"
+      app/billing/models.py: ""
 invalid:
+  - files:
+      app/modules/orders/service.py: "from app.modules.billing import models"
+      app/modules/orders/models.py: ""
+      app/modules/billing/service.py: "from app.modules.orders import models"
+      app/modules/billing/models.py: ""
+    reports: ["app/modules/orders/service.py:1", "app/modules/billing/service.py:1"]
+  - files:
+      app/modules/orders/service.py: "from ..billing import models"
+      app/modules/orders/models.py: ""
+      app/modules/billing/service.py: "from ..orders import models"
+      app/modules/billing/models.py: ""
+    reports: ["app/modules/orders/service.py:1", "app/modules/billing/service.py:1"]
   - files:
       app/modules/orders/service.py: "from app.modules.billing import service"
       app/modules/billing/service.py: "from app.modules.orders import service"
-    reports: [app/modules/orders/service.py:1, app/modules/billing/service.py:1]
+    reports: ["app/modules/orders/service.py:1", "app/modules/billing/service.py:1"]
   - files:
-      app/users/service.py: "from app.modules.billing import service"
-      app/modules/billing/service.py: "from app.users import service"
-    reports: [app/users/service.py:1, app/modules/billing/service.py:1]
+      app/modules/orders/services.py: "from app.modules.billing import models"
+      app/modules/orders/models.py: ""
+      app/modules/billing/services.py: "from app.modules.orders import models"
+      app/modules/billing/models.py: ""
+    reports: ["app/modules/orders/services.py:1", "app/modules/billing/services.py:1"]
   - files:
-      app/orders/service.py: "from app.billing import service"
-      app/billing/service.py: "from app.orders import service"
-    reports: [app/orders/service.py:1, app/billing/service.py:1]
+      app/modules/orders/services.py: "from ..billing import models"
+      app/modules/orders/models.py: ""
+      app/modules/billing/services.py: "from ..orders import models"
+      app/modules/billing/models.py: ""
+    reports: ["app/modules/orders/services.py:1", "app/modules/billing/services.py:1"]
   - files:
-      app/users/services.py: "from app.modules.orders import services"
-      app/modules/orders/services.py: "from app.users import services"
-    reports: [app/users/services.py:1, app/modules/orders/services.py:1]
+      app/modules/orders/services.py: "from app.modules.billing import services"
+      app/modules/billing/services.py: "from app.modules.orders import services"
+    reports: ["app/modules/orders/services.py:1", "app/modules/billing/services.py:1"]

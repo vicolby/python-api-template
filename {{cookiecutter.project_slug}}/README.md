@@ -64,6 +64,6 @@ A new module is a copy of `greetings/` and its tests, registered in `app/routes.
 | `LAYER05`, `LAYER09` | schemas do not import their module's services or dependencies |
 | `LAYER06` | `app/` imports neither `app/main.py` nor the tests |
 | `API01`, `API02` | other modules use a module through its service and types, at either supported location |
-| `CYCLE01` | import cycles across files in business and generic modules are rejected, including cycles between the two locations |
+| `CYCLE01`, `CYCLE02` | dependency cycles between business modules and between generic modules are rejected using a module graph for each layout; cycles between files inside one module are allowed |
 
 june judges only what a change adds, so the rules fail new violations and never ask for a cleanup of old code.

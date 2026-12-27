@@ -1,7 +1,7 @@
-# Modules depend on each other in one direction.
 id: CYCLE01
 kind: cycles
 severity: error
 message: "Modules must not import each other in a circle. Fix: move the shared code to app/core/, or let one module pass what the other needs as an argument."
-ignores: ["tests/**", "app/core", "app/db", "app/extensions", "app/services", "app/utils", "app/modules/__init__.py"]
+among: "app/modules/{module}/"
+ignores: ["tests/**"]
 skip: [type_checking]
