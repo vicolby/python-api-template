@@ -1,0 +1,6 @@
+# One spelling for each file of the layout.
+id: NAMING01
+kind: structure
+severity: error
+message: "The layout names these files routes.py, service.py, schemas.py and models.py. Fix: rename the file."
+forbid: [router.py, views.py, services.py, schema.py, model.py]

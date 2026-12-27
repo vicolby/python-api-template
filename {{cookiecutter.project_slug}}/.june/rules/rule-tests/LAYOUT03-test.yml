@@ -1,0 +1,7 @@
+id: LAYOUT03
+valid:
+  - [app/users/__init__.py, app/users/routes.py, app/users/schemas.py, app/users/service.py, tests/users/test_service.py]
+  - [app/core/config.py, app/db/engine.py, app/modules/__init__.py]
+invalid:
+  - [app/users/__init__.py, app/users/routes.py, app/users/schemas.py, tests/users/test_service.py]
+  - [app/users/__init__.py, app/users/routes.py, app/users/schemas.py, app/users/service.py]

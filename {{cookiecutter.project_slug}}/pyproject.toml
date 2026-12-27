@@ -1,0 +1,106 @@
+[project]
+name = "{{ cookiecutter.project_slug }}"
+version = "0.1.0"
+description = "{{ cookiecutter.project_description }}"
+readme = "README.md"
+authors = [{ name = "{{ cookiecutter.author_name }}", email = "{{ cookiecutter.author_email }}" }]
+requires-python = ">={{ cookiecutter.python_version }}"
+dependencies = [
+  "fastapi>=0.168.5",
+  "pydantic>=2.14.4",
+  "pydantic-settings>=2.16.4",
+  "returns>=0.31.0",
+  "uvicorn>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+  "httpx2>=2.18.2",
+  "mypy>=2.5.0",
+  "pre-commit>=4.7.0",
+  "pytest>=9.2.0",
+  "pytest-cov>=7.1.0",
+  # The extra bounds mypy to the versions the returns mypy plugin supports.
+  "returns[compatible-mypy]>=0.31.0",
+  "ruff>=0.17.8",
+  "wemake-python-styleguide>=1.9.1",
+]
+
+[tool.uv]
+# A service, not a library: uv installs the dependencies, never the project.
+package = false
+
+[tool.ruff]
+target-version = "py{{ cookiecutter.python_version.replace('.', '') }}"
+line-length = 80
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "COM812", # conflicts with `ruff format`, which owns trailing commas
+  "CPY001", # no license is chosen yet: add a copyright header rule with one
+  "D203",   # conflicts with D211 (no blank line before a class docstring)
+  "D213",   # conflicts with D212 (summary on the first docstring line)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+  "S101", # pytest asserts with `assert`
+]
+
+[tool.ruff.lint.flake8-type-checking]
+# FastAPI and pydantic read these annotations at runtime.
+runtime-evaluated-base-classes = ["app.core.schemas.BaseSchema", "pydantic.BaseModel"]
+runtime-evaluated-decorators = [
+  "fastapi.APIRouter.delete",
+  "fastapi.APIRouter.get",
+  "fastapi.APIRouter.patch",
+  "fastapi.APIRouter.post",
+  "fastapi.APIRouter.put",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.mypy]
+python_version = "{{ cookiecutter.python_version }}"
+strict = true
+warn_unreachable = true
+enable_error_code = [
+  "deprecated",
+  "exhaustive-match",
+  "explicit-override",
+  "ignore-without-code",
+  "mutable-override",
+  "possibly-undefined",
+  "redundant-expr",
+  "redundant-self",
+  "truthy-bool",
+  "truthy-iterable",
+  "unimported-reveal",
+  "unused-awaitable",
+]
+plugins = [
+  "pydantic.mypy",
+  "returns.contrib.mypy.returns_plugin",
+]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest.ini_options]
+addopts = [
+  "--strict-config",
+  "--strict-markers",
+  "--cov=app",
+  "--cov-branch",
+  "--cov-report=term-missing:skip-covered",
+]
+filterwarnings = ["error"]
+testpaths = ["tests"]
+xfail_strict = true
+
+[tool.coverage.report]
+fail_under = 100

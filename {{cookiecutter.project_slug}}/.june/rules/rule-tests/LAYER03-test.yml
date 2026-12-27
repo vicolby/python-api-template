@@ -1,0 +1,11 @@
+id: LAYER03
+valid:
+  - files:
+      app/modules/orders/dependencies.py: "from app.modules.orders.service import OrderService"
+      app/modules/orders/service.py: "from app.modules.orders.models import Order"
+      app/modules/orders/models.py: ""
+invalid:
+  - files:
+      app/modules/orders/service.py: "from app.modules.orders import dependencies"
+      app/modules/orders/dependencies.py: ""
+    reports: [app/modules/orders/service.py:1]

@@ -1,0 +1,21 @@
+# A business module under app/modules/: one predictable set of files.
+id: LAYOUT02
+kind: structure
+severity: error
+message: "A module in app/modules/ holds __init__.py, routes.py, schemas.py, service.py and its tests in tests/modules/<module>/, plus only the layout's other file names. Fix: add the missing entry, or rename the file to one of the allowed names."
+match: "app/modules/{module}/"
+require: [__init__.py, routes.py, schemas.py, service.py, "/tests/modules/{module}/"]
+extra: error
+allow:
+  - adapters.py
+  - builders.py
+  - constants.py
+  - dependencies.py
+  - exceptions.py
+  - handlers.py
+  - interfaces.py
+  - models.py
+  - orm.py
+  - permissions.py
+  - repository.py
+  - utils.py

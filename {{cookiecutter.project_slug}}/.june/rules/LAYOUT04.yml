@@ -1,0 +1,7 @@
+# The shared core holds the settings.
+id: LAYOUT04
+kind: structure
+severity: error
+message: "app/core/ holds __init__.py and config.py, where the settings live. Fix: add the missing file."
+match: app/core/
+require: [__init__.py, config.py]

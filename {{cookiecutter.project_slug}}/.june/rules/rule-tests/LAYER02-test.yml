@@ -1,0 +1,15 @@
+id: LAYER02
+valid:
+  - files:
+      app/routes.py: "from app.modules.orders import routes"
+      app/main.py: "from app.routes import api_router"
+      app/modules/orders/routes.py: "from app.modules.orders import service"
+      app/modules/orders/service.py: ""
+invalid:
+  - files:
+      app/modules/orders/service.py: "from app.modules.orders.routes import router"
+      app/modules/orders/routes.py: ""
+    reports: [app/modules/orders/service.py:1]
+  - files:
+      app/modules/billing/service.py: "from app.modules.orders import routes"
+      app/modules/orders/routes.py: ""

@@ -1,0 +1,7 @@
+# The entry point and the tests sit outside the app's import graph.
+id: LAYER06
+kind: imports
+severity: error
+message: "Code in app/ must not import app/main.py or the tests. Fix: import the module that defines what you need; build test helpers in tests/."
+from: app/**
+forbid: [app/main.py, tests/**]

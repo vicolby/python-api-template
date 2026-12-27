@@ -1,0 +1,13 @@
+id: LAYER01
+valid:
+  - files:
+      app/core/results.py: "from app.core import schemas"
+      app/core/schemas.py: ""
+invalid:
+  - files:
+      app/core/schemas.py: "from app.modules.orders.models import Order"
+      app/modules/orders/models.py: ""
+    reports: [app/core/schemas.py:1]
+  - files:
+      app/core/config.py: "from app import main"
+      app/main.py: ""

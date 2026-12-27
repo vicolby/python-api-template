@@ -1,0 +1,14 @@
+id: CYCLE01
+valid:
+  - files:
+      app/modules/orders/service.py: "from app.modules.billing import service"
+      app/modules/billing/service.py: "from app.core import schemas"
+      app/core/schemas.py: ""
+  - files: # a type-only import is no edge
+      app/modules/orders/service.py: "from app.modules.billing import service"
+      app/modules/billing/service.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.modules.orders import service"
+invalid:
+  - files:
+      app/modules/orders/service.py: "from app.modules.billing import service"
+      app/modules/billing/service.py: "from app.modules.orders import service"
+    reports: [app/modules/orders/service.py:1, app/modules/billing/service.py:1]

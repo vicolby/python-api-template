@@ -1,0 +1,5 @@
+id: LAYOUT04
+valid:
+  - [app/core/__init__.py, app/core/config.py, app/core/schemas.py]
+invalid:
+  - [app/core/__init__.py, app/core/schemas.py]

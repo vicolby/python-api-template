@@ -1,0 +1,16 @@
+id: API01
+valid:
+  - files:
+      app/modules/billing/service.py: "from app.modules.orders.service import OrderService"
+      app/modules/orders/service.py: ""
+  - files:
+      app/routes.py: "from app.modules.orders import routes"
+      app/modules/orders/routes.py: ""
+  - files:
+      tests/modules/orders/test_repository.py: "from app.modules.orders import repository"
+      app/modules/orders/repository.py: ""
+invalid:
+  - files:
+      app/modules/billing/service.py: "from app.modules.orders.repository import OrderRepository"
+      app/modules/orders/repository.py: ""
+    reports: [app/modules/billing/service.py:1]
