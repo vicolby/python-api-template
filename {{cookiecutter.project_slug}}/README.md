@@ -109,7 +109,7 @@ Alembic reads `Base.metadata` and the same URL. Define a model in a module's `or
 | `LAYOUT07` | `app/db/` holds the declarative base and the engine |
 | `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, or the settings, logging and tracing of `app/core/` |
 | `DOMAIN02` | `domain.py` does not import an IO library: sqlalchemy, alembic, psycopg, httpx, requests, aiohttp, fastapi, starlette, loguru, logging, opentelemetry, pydantic_settings, subprocess or socket |
-| `DOMAIN03` | `domain.py` does not read the clock, randomness or the environment: `datetime.now()`, `time.time()`, `random.choice()`, `uuid.uuid4()`, `os.environ` and the like, also when imported by name |
+| `DOMAIN03` | `domain.py` does not read the clock, randomness or the environment: `datetime.now()`, `time.time()`, `random.choice()`, `uuid.uuid4()`, `os.environ` and the like, also when imported by name or passed by reference |
 | `LAYER01`, `LAYER10`, `LAYER11`, `LAYER12`, `LAYER13` | shared and infrastructure packages (`core`, `db`, `utils`, `extensions`, `services`) do not import business modules or app entry points |
 | `CYCLE01`, `CYCLE02` | dependency cycles between business modules and between generic modules are rejected using a module graph for each layout; cycles between files inside one module are allowed |
 

@@ -67,6 +67,14 @@ invalid:
       app/modules/orders/domain.py: "from app.core.config import get_settings"
       app/core/config.py: ""
     reports: [app/modules/orders/domain.py:1]
+  - files: # the settings at the top of app/
+      app/modules/orders/domain.py: "from app.config import get_settings"
+      app/config.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.extensions import logs"
+      app/extensions/logs.py: ""
+    reports: [app/modules/orders/domain.py:1]
   - files:
       app/modules/orders/domain.py: "from app.core import logs"
       app/core/logs.py: ""

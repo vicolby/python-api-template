@@ -11,6 +11,8 @@ valid:
   - "from datetime import datetime, timedelta"
   - "from time import struct_time"
   - "import time"
+  - "from random import Random"
+  - "@dataclass(frozen=True)\nclass Order:\n    created_at: datetime\n    tags: list[str] = field(default_factory=list)"
 invalid:
   - "stamp = datetime.now()"
   - "stamp = datetime.now(UTC)"
@@ -44,3 +46,8 @@ invalid:
   - "from time import time"
   - "from time import sleep as pause"
   - "from uuid import uuid4"
+  - "from random import Random, choice"
+  - "@dataclass(frozen=True)\nclass Order:\n    created_at: datetime = field(default_factory=datetime.now)"
+  - "@dataclass(frozen=True)\nclass Order:\n    key: uuid.UUID = dataclasses.field(default_factory=uuid.uuid4)"
+  - "clock = time.monotonic"
+  - "lookup = os.getenv"

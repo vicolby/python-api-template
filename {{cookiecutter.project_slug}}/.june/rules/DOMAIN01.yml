@@ -2,7 +2,7 @@
 id: DOMAIN01
 kind: imports
 severity: error
-message: "domain.py holds pure functions and must not import IO code: a repository, a service, routes, handlers, dependencies, an ORM model, the database, the clients in app/services/, the hub or the settings, logging and tracing in app/core/. Fix: have service.py fetch the data and pass it to the domain function as an argument."
+message: "domain.py holds pure functions and must not import IO code: a repository, a service, routes, handlers, dependencies, an ORM model, the database, the clients in app/services/, the hub, the settings in app/config.py or app/core/, or the logging, tracing and middleware in app/core/ or app/extensions/. Fix: have service.py fetch the data and pass it to the domain function as an argument."
 from: app/**/domain.py
 forbid:
   - app/**/repository.py
@@ -15,6 +15,8 @@ forbid:
   - app/db/
   - app/services/
   - app/hub.py
+  - app/config.py
+  - app/extensions/
   - app/routes.py
   - app/main.py
   - app/core/config.py
