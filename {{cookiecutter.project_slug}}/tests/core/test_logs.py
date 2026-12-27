@@ -38,6 +38,18 @@ def test_standard_library_records_reach_loguru() -> None:
     assert messages == [f"some.library: {MESSAGE}\n"]
 
 
+def test_unnamed_level_records_reach_loguru() -> None:
+    """Records at levels loguru has no name for are logged, not raised."""
+    unnamed_level = 15
+    configure_logging(Settings())
+    messages: list[str] = []
+    logger.add(messages.append, format="{level.no}: {message}")
+
+    logging.getLogger("some.library").log(unnamed_level, MESSAGE)
+
+    assert messages == [f"{unnamed_level}: {MESSAGE}\n"]
+
+
 def test_uvicorn_records_reach_loguru() -> None:
     """Uvicorn's own handlers are replaced, so its logs are not bypassed."""
     uvicorn_logger = logging.getLogger("uvicorn.error")

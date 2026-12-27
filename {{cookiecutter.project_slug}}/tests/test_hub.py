@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 from app.core.events import Event
 from app.hub import MessageHub
-from app.modules.greetings.handlers import handle_greeting_created
 from app.modules.greetings.models import GreetingCreated
 
 if TYPE_CHECKING:
@@ -28,9 +27,11 @@ def record(calls: list[tuple[str, Event]], name: str, event: Event) -> None:
     calls.append((name, event))
 
 
-def test_greetings_module_handles_its_event() -> None:
-    """The greetings module is registered for its own event."""
-    assert MessageHub.handlers[GreetingCreated] == (handle_greeting_created,)
+def test_greetings_module_handles_its_event(log_messages: list[str]) -> None:
+    """Publishing a greeting runs the greetings handler, which logs it."""
+    MessageHub.publish(GreetingCreated(message="Hello, Ada!"))
+
+    assert log_messages == ["Greeting created, 11 characters\n"]
 
 
 def test_handlers_run_in_order(monkeypatch: pytest.MonkeyPatch) -> None:

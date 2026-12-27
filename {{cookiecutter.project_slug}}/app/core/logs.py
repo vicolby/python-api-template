@@ -29,9 +29,14 @@ class InterceptHandler(logging.Handler):
     @override
     def emit(self, record: logging.LogRecord) -> None:
         """Log the record through loguru, as its own logger and line."""
+        level: str | int
+        try:
+            level = logger.level(record.levelname).name
+        except ValueError:
+            level = record.levelno
         logger.patch(functools.partial(copy_origin, record)).opt(
             exception=record.exc_info,
-        ).log(record.levelname, record.getMessage())
+        ).log(level, record.getMessage())
 
 
 def configure_logging(settings: Settings) -> None:
