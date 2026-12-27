@@ -24,7 +24,7 @@ make check                 # lint, typecheck, test, june verify
 | `make june` | `june verify`, then judges this branch against the default branch |
 | `make format` | `ruff format` and `ruff check --fix` |
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on every push and pull request, and june on pull requests and merge groups.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main`, pull requests and merge groups, and june on pull requests and merge groups.
 
 ## Layout
 

@@ -11,22 +11,16 @@ uvx cookiecutter gh:vicolby/python-api-template
 - **FastAPI on Python 3.14**, managed with [uv](https://docs.astral.sh/uv/), with `uv.lock` included. Every tool below supports this version.
 - **The module layout from [fastapi-best-practices#4](https://github.com/zhanymkanov/fastapi-best-practices/issues/4)**: `app/core/` for shared code, one package per business module in `app/modules/` (`routes.py`, `schemas.py`, `models.py`, `service.py` or `services.py`, ...), `app/routes.py` registering every router, and `tests/` mirroring `app/`.
 - **[returns](https://github.com/dry-python/returns)** for failures as values: the stateless `greetings` module validates a name with `Result`, and its route maps success or failure to an HTTP response.
-- **ruff** with every rule selected (except the few that conflict with `ruff format` or with each other, and copyright headers until you choose a license), and `ruff format`.
+- **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
 - **[wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)** with every rule on and no ignores.
 - **pytest** with strict markers; branch coverage is available through `make coverage`.
 - **[june](https://github.com/vicolby/june)** rules that enforce the layout and the import layers. For now these cover structure and imports only, with no code-style rules.
-- pre-commit hooks and a GitHub Actions workflow that run all of the above.
+- pre-commit hooks for lint, typecheck and june, plus a GitHub Actions workflow for these checks and tests.
 
 ## Run the checks
 
-In a generated project:
-
-```sh
-git init && make install && make check
-```
-
-`make check` runs lint, typecheck, test and `june verify`. The generated README lists every target and june rule.
+Follow the [generated README]({{cookiecutter.project_slug}}/README.md#start) for prerequisites, setup and check commands. It also documents the june rules.
 
 ## Variables
 

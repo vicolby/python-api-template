@@ -1,4 +1,4 @@
-"""Refuse a project slug that is not a normalized Python package name.
+"""Refuse a project slug that is not a normalized distribution name.
 
 The slug is the distribution name in pyproject.toml and in the bundled
 uv.lock, which records it in normalized form.
