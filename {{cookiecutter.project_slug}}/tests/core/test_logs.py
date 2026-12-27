@@ -1,6 +1,5 @@
 """Logging through loguru."""
 
-import json
 import logging
 from typing import TYPE_CHECKING
 
@@ -60,15 +59,3 @@ def test_level_filters_records(capsys: pytest.CaptureFixture[str]) -> None:
     logger.error(MESSAGE)
 
     assert capsys.readouterr().err.count(MESSAGE) == 1
-
-
-def test_json_logs_are_one_object_per_line(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """With ``log_json`` every record is a JSON object."""
-    configure_logging(Settings(log_json=True))
-
-    logger.info(MESSAGE)
-
-    record = json.loads(capsys.readouterr().err)["record"]
-    assert record["message"] == MESSAGE

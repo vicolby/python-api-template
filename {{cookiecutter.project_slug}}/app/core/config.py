@@ -25,7 +25,6 @@ class Settings(BaseSettings):
         "ERROR",
         "CRITICAL",
     ] = "INFO"
-    log_json: bool = False
 
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4318/v1/traces"

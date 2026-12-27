@@ -67,7 +67,7 @@ To react to an event from another module, write a function in your `handlers.py`
 
 ## Logs and traces
 
-`create_app()` sends every log record, including uvicorn's, through loguru: text by default, JSON lines with `{{ cookiecutter.__env_prefix }}LOG_JSON=true`, filtered by `{{ cookiecutter.__env_prefix }}LOG_LEVEL`. Log with `from loguru import logger`.
+`create_app()` sends every log record, including uvicorn's, through loguru as text, filtered by `{{ cookiecutter.__env_prefix }}LOG_LEVEL`. Log with `from loguru import logger`.
 
 Set `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true` to trace every request with OpenTelemetry and export the spans over OTLP/HTTP to `{{ cookiecutter.__env_prefix }}OTEL_ENDPOINT` (default `http://localhost:4318/v1/traces`).
 

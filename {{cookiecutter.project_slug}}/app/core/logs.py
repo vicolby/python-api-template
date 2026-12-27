@@ -35,7 +35,7 @@ class InterceptHandler(logging.Handler):
 
 
 def configure_logging(settings: Settings) -> None:
-    """Send every log record to stderr through loguru, as text or JSON.
+    """Send every log record to stderr through loguru as text.
 
     Replaces earlier handlers, so calling it again reconfigures logging.
     """
@@ -43,7 +43,6 @@ def configure_logging(settings: Settings) -> None:
     logger.add(
         sys.stderr,
         level=settings.log_level,
-        serialize=settings.log_json,
     )
     logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)
     for name in FRAMEWORK_LOGGERS:
