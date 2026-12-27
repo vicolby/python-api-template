@@ -6,6 +6,59 @@ Strict Python template for the AI era: a [cookiecutter](https://github.com/cooki
 uvx cookiecutter gh:vicolby/python-api-template
 ```
 
+You get this project (tested against a real generation in CI):
+
+<!-- generated-tree:start -->
+```text
+my-service/
+├── .flake8  # wemake-python-styleguide: every rule on
+├── .github/
+│   └── workflows/
+│       └── ci.yml  # lint, typecheck, test; june on pull requests
+├── .gitignore
+├── .june/
+│   └── rules/  # june structure, layering and cycle rules, with examples
+├── .pre-commit-config.yaml  # ruff, wemake, mypy and june on commit
+├── .python-version
+├── Makefile  # make check: lint, typecheck, test, june verify
+├── README.md
+├── app/
+│   ├── __init__.py
+│   ├── core/  # shared code every module may use
+│   │   ├── __init__.py
+│   │   ├── config.py  # settings from the environment
+│   │   ├── results.py  # turns a service Result into an HTTP answer
+│   │   ├── routes.py  # health check
+│   │   └── schemas.py  # base pydantic schema
+│   ├── main.py  # create_app() and the ASGI app
+│   ├── modules/  # one package per business module
+│   │   ├── __init__.py
+│   │   └── greetings/  # the example module
+│   │       ├── __init__.py
+│   │       ├── models.py
+│   │       ├── routes.py  # HTTP: maps the Result to a response
+│   │       ├── schemas.py  # pydantic API schemas
+│   │       └── service.py  # business rules, returning Result
+│   └── routes.py  # registers every router
+├── pyproject.toml  # dependencies, ruff, mypy and pytest settings
+├── tests/  # mirrors app/
+│   ├── __init__.py
+│   ├── conftest.py
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── test_config.py
+│   │   └── test_routes.py
+│   ├── modules/
+│   │   ├── __init__.py
+│   │   └── greetings/
+│   │       ├── __init__.py
+│   │       ├── test_routes.py
+│   │       └── test_service.py
+│   └── test_main.py
+└── uv.lock  # locked dependencies
+```
+<!-- generated-tree:end -->
+
 ## What you get
 
 - **FastAPI on Python 3.14**, managed with [uv](https://docs.astral.sh/uv/), with `uv.lock` included. Every tool below supports this version.
