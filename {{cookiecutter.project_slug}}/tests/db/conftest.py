@@ -1,8 +1,11 @@
 """Fixtures for the database tests."""
 
+import io
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from alembic.config import Config
 from sqlalchemy import text
 
 from app.core.config import get_settings
@@ -10,11 +13,11 @@ from app.db.engine import create_db_engine, get_engine, get_session_factory
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
     from sqlalchemy import Engine
 
 URL_VARIABLE = "{{ cookiecutter.__env_prefix }}DATABASE_URL"
+ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 
 @pytest.fixture
@@ -54,3 +57,14 @@ def sqlite_engine(database_url: str) -> Iterator[Engine]:
         )
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def alembic_config(database_url: str) -> Config:
+    """Configure Alembic as the CLI would, on the test's own database.
+
+    Its messages go to a buffer, as the process stdout may be closed.
+    """
+    config = Config(str(ALEMBIC_INI), stdout=io.StringIO())
+    config.set_main_option("sqlalchemy.url", database_url)
+    return config

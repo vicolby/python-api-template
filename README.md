@@ -69,6 +69,7 @@ my-service/
 │   ├── db/
 │   │   ├── __init__.py
 │   │   ├── conftest.py
+│   │   ├── test_batch_migrations.py
 │   │   ├── test_engine.py
 │   │   ├── test_migrations.py
 │   │   └── test_mixin.py
