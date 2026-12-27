@@ -60,4 +60,7 @@ A new module is a copy of `greetings/` and its tests, registered in `app/routes.
 | `LAYER01`, `LAYER10`, `LAYER11`, `LAYER12`, `LAYER13` | shared and infrastructure packages (`core`, `db`, `utils`, `extensions`, `services`) do not import business modules or app entry points |
 | `CYCLE01`, `CYCLE02` | dependency cycles between business modules and between generic modules are rejected using a module graph for each layout; cycles between files inside one module are allowed |
 
+Cycles are checked separately within top-level modules and business modules.
+A cycle between the two groups is not detected yet.
+
 june judges only what a change adds, so the rules fail new violations and never ask for a cleanup of old code.
