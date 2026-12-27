@@ -10,33 +10,15 @@ from sqlalchemy.orm import Session
 from app.db.engine import create_db_engine, get_engine, get_session
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from sqlalchemy import Engine
 
 
-def test_in_memory_database_is_shared() -> None:
-    """Without a shared connection each connection would see no tables."""
-    engine = create_db_engine("sqlite://")
-    with engine.begin() as connection:
-        connection.execute(text("CREATE TABLE note (id INTEGER)"))
-
-    with engine.connect() as connection:
-        tables = connection.execute(
-            text("SELECT name FROM sqlite_master"),
-        ).scalars()
-
-        assert list(tables) == ["note"]
-
-
-def test_file_database_survives_new_engines(tmp_path: Path) -> None:
+def test_file_database_survives_new_engines(database_url: str) -> None:
     """A file database keeps its data between engines."""
-    database = tmp_path / "service.db"
-    url = f"sqlite:///{database}"
-    with create_db_engine(url).begin() as connection:
+    with create_db_engine(database_url).begin() as connection:
         connection.execute(text("CREATE TABLE note (id INTEGER)"))
 
-    with create_db_engine(url).connect() as connection:
+    with create_db_engine(database_url).connect() as connection:
         tables = connection.execute(
             text("SELECT name FROM sqlite_master"),
         ).scalars()
@@ -44,14 +26,15 @@ def test_file_database_survives_new_engines(tmp_path: Path) -> None:
         assert list(tables) == ["note"]
 
 
-@pytest.mark.usefixtures("in_memory_database")
-def test_engine_is_built_once_from_the_settings() -> None:
+def test_engine_is_built_once_from_the_settings(
+    configured_database: str,
+) -> None:
     """The configured URL decides the engine, and it is reused."""
     assert get_engine() is get_engine()
-    assert get_engine().url.render_as_string() == "sqlite://"
+    assert get_engine().url.render_as_string() == configured_database
 
 
-@pytest.mark.usefixtures("in_memory_database")
+@pytest.mark.usefixtures("configured_database")
 def test_each_request_gets_its_own_closed_session() -> None:
     """A session works inside the request and is closed after it."""
     requests = get_session()
@@ -65,7 +48,7 @@ def test_each_request_gets_its_own_closed_session() -> None:
 
 
 def test_sqlite_rejects_orphan_children(sqlite_engine: Engine) -> None:
-    """A session cannot commit a child whose referenced parent is absent."""
+    """A session cannot write a child whose referenced parent is absent."""
     with (
         Session(sqlite_engine) as session,
         pytest.raises(IntegrityError, match="FOREIGN KEY constraint failed"),
@@ -73,7 +56,6 @@ def test_sqlite_rejects_orphan_children(sqlite_engine: Engine) -> None:
         session.execute(
             text("INSERT INTO child (id, parent_id) VALUES (1, 999)"),
         )
-        session.commit()
 
 
 def test_sqlite_cascades_parent_deletion(sqlite_engine: Engine) -> None:

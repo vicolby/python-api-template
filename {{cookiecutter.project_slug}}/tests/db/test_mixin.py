@@ -24,9 +24,9 @@ class Note(TimestampMixin, OtherBase):
     id: Mapped[int] = mapped_column(primary_key=True)
 
 
-def test_timestamps_are_set_by_the_database() -> None:
+def test_timestamps_are_set_by_the_database(database_url: str) -> None:
     """A new row has both timestamps without the code setting them."""
-    engine = create_db_engine("sqlite://")
+    engine = create_db_engine(database_url)
     OtherBase.metadata.create_all(engine)
 
     with Session(engine) as session:

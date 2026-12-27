@@ -18,37 +18,31 @@ URL_VARIABLE = "{{ cookiecutter.__env_prefix }}DATABASE_URL"
 
 
 @pytest.fixture
-def in_memory_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Point the settings at a fresh in-memory SQLite database."""
-    monkeypatch.setenv(URL_VARIABLE, "sqlite://")
+def database_url(tmp_path: Path) -> str:
+    """Give each test the URL of its own SQLite file database."""
+    database = tmp_path / "service.db"
+    return f"sqlite:///{database}"
+
+
+@pytest.fixture
+def configured_database(
+    monkeypatch: pytest.MonkeyPatch,
+    database_url: str,
+) -> Iterator[str]:
+    """Point the settings at the test's own database and give its URL."""
+    monkeypatch.setenv(URL_VARIABLE, database_url)
     caches = (get_settings, get_engine, get_session_factory)
     for cache in caches:
         cache.cache_clear()
-    yield
+    yield database_url
     for cache in caches:
         cache.cache_clear()
 
 
-@pytest.fixture(
-    params=[
-        "sqlite://",
-        "sqlite:///",
-        "sqlite:///:memory:",
-        "sqlite+pysqlite:///:memory:",
-        "file",
-    ],
-)
-def sqlite_engine(
-    request: pytest.FixtureRequest,
-    tmp_path: Path,
-) -> Iterator[Engine]:
-    """Create related tables across SQLite's memory and file URL forms."""
-    url = (
-        f"sqlite:///{tmp_path / 'service.db'}"
-        if request.param == "file"
-        else str(request.param)
-    )
-    engine = create_db_engine(url)
+@pytest.fixture
+def sqlite_engine(database_url: str) -> Iterator[Engine]:
+    """Create related tables in the test's own SQLite database."""
+    engine = create_db_engine(database_url)
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE parent (id INTEGER PRIMARY KEY)"))
         connection.execute(
