@@ -3,33 +3,20 @@
 import functools
 from typing import TYPE_CHECKING
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-    from sqlite3 import Connection
 
     from sqlalchemy import Engine
-    from sqlalchemy.pool import ConnectionPoolEntry
-
-
-def enable_foreign_keys(
-    connection: Connection,
-    _record: ConnectionPoolEntry,
-) -> None:
-    """Enforce SQLite foreign keys before the connection is used."""
-    connection.execute("PRAGMA foreign_keys=ON").close()
 
 
 def create_db_engine(url: str) -> Engine:
-    """Build an engine for the database URL, enforcing SQLite foreign keys."""
-    engine = create_engine(url, pool_pre_ping=True)
-    if engine.dialect.name == "sqlite":
-        event.listen(engine, "connect", enable_foreign_keys)
-    return engine
+    """Build an engine for the PostgreSQL URL, checking connections on use."""
+    return create_engine(url, pool_pre_ping=True)
 
 
 @functools.cache

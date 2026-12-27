@@ -1,23 +1,26 @@
-"""The Alembic setup, run against a throwaway database."""
+"""The Alembic setup, run against a throwaway PostgreSQL database."""
 
 from typing import TYPE_CHECKING
 
 from alembic import command
+from sqlalchemy import inspect
+
+from app.db.engine import create_db_engine
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from alembic.config import Config
 
 
 def test_migrations_apply_to_an_empty_database(
     alembic_config: Config,
-    tmp_path: Path,
+    database_url: str,
 ) -> None:
     """``alembic upgrade head`` runs, creating the version table."""
     command.upgrade(alembic_config, "head")
 
-    assert (tmp_path / "service.db").exists()
+    engine = create_db_engine(database_url)
+    assert inspect(engine).has_table("alembic_version")
+    engine.dispose()
 
 
 def test_models_match_the_migrations(alembic_config: Config) -> None:

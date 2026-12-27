@@ -11,9 +11,8 @@ __pycache__/
 .ruff_cache/
 mutants/
 
-# Local settings and data
+# Local settings
 .env
-*.db
 .idea/
 .vscode/
 .DS_Store

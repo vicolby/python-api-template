@@ -55,6 +55,7 @@ my-service/
 │   │       ├── schemas.py  # pydantic API schemas
 │   │       └── service.py  # business rules, returning Result
 │   └── routes.py  # registers every router
+├── docker-compose.yml  # PostgreSQL for local development
 ├── pyproject.toml  # dependencies, ruff, mypy and pytest settings
 ├── tests/  # mirrors app/
 │   ├── __init__.py
@@ -69,7 +70,6 @@ my-service/
 │   ├── db/
 │   │   ├── __init__.py
 │   │   ├── conftest.py
-│   │   ├── test_batch_migrations.py
 │   │   ├── test_engine.py
 │   │   ├── test_migrations.py
 │   │   └── test_mixin.py
@@ -94,7 +94,7 @@ my-service/
 - **[returns](https://github.com/dry-python/returns)** for failures as values: the stateless `greetings` module validates a name with `Result`, and its route maps success or failure to an HTTP response.
 - **A message hub** (`app/hub.py`) that passes the events services publish to the handlers in each module's `handlers.py`, so modules never call each other. Services are frozen, slotted dataclasses.
 - **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`: every log record, including uvicorn's, goes through loguru, and requests are traced and exported over OTLP when enabled.
-- **SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, engine, per-request session and migrations with `make migrate`.
+- **PostgreSQL with SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, engine, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
 - **[wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)** with every rule on and no ignores.

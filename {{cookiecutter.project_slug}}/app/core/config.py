@@ -29,7 +29,9 @@ class Settings(BaseSettings):
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4318/v1/traces"
 
-    database_url: SecretStr = SecretStr("sqlite:///app.db")
+    database_url: SecretStr = SecretStr(
+        "postgresql+psycopg://postgres:postgres@localhost:5432/postgres",
+    )
 
 
 @functools.cache

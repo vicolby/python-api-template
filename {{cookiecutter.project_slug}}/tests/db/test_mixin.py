@@ -25,7 +25,7 @@ class Note(TimestampMixin, OtherBase):
 
 
 def test_timestamps_are_set_by_the_database(database_url: str) -> None:
-    """A new row has both timestamps without the code setting them."""
+    """A new row has both timestamps, with a time zone, set by the database."""
     engine = create_db_engine(database_url)
     OtherBase.metadata.create_all(engine)
 
@@ -35,6 +35,7 @@ def test_timestamps_are_set_by_the_database(database_url: str) -> None:
         note = session.scalars(select(Note)).one()
         created_at: datetime = note.created_at
         updated_at: datetime = note.updated_at
+    engine.dispose()
 
-    assert created_at is not None
-    assert updated_at is not None
+    assert created_at.utcoffset() is not None
+    assert updated_at.utcoffset() is not None

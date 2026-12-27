@@ -2,16 +2,17 @@
 
 {{ cookiecutter.project_description }}
 
-A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: services return `Result` from [returns](https://github.com/dry-python/returns). Modules talk to each other through events on a message hub, logs go through [loguru](https://github.com/Delgan/loguru), traces through OpenTelemetry, and the database is set up with SQLAlchemy and Alembic.
+A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: services return `Result` from [returns](https://github.com/dry-python/returns). Modules talk to each other through events on a message hub, logs go through [loguru](https://github.com/Delgan/loguru), traces through OpenTelemetry, and the database is PostgreSQL, set up with SQLAlchemy and Alembic.
 
 ## Start
 
-Install [uv](https://docs.astral.sh/uv/) and june (`brew install vicolby/tap/june`, 0.6.0 or newer), then:
+Install [uv](https://docs.astral.sh/uv/), Docker and june (`brew install vicolby/tap/june`, 0.6.0 or newer), then:
 
 ```sh
 git init && make install   # dependencies from uv.lock, plus the pre-commit hooks
-make run                   # http://127.0.0.1:8000/docs
+docker compose up -d       # PostgreSQL for local development
 make migrate               # apply the database migrations
+make run                   # http://127.0.0.1:8000/docs
 make check                 # lint, typecheck, test, june verify
 ```
 
@@ -19,7 +20,7 @@ make check                 # lint, typecheck, test, june verify
 | --- | --- |
 | `make lint` | `ruff check`, `ruff format --check`, `flake8` with every wemake-python-styleguide rule |
 | `make typecheck` | `mypy` in strict mode, with the returns and pydantic plugins |
-| `make test` | `pytest` with strict markers |
+| `make test` | `pytest` with strict markers; the database tests start PostgreSQL in Docker with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running |
 | `make coverage` | Optional branch coverage report, with no coverage threshold |
 | `make mutate` | Optional [mutmut](https://github.com/boxed/mutmut) run: changes `app/` and reports the changes no test notices |
 | `make migrate` | `alembic upgrade head`: applies every database migration |
@@ -73,7 +74,7 @@ Set `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true` to trace every request wi
 
 ## Database
 
-`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the engine and `get_session`, a FastAPI dependency giving each request its own session. Pass that session to the services that need it, and commit in the code that owns the transaction. The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, SQLite in `app.db` by default.
+`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the engine and `get_session`, a FastAPI dependency giving each request its own session. Pass that session to the services that need it, and commit in the code that owns the transaction. The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, and it defaults to the PostgreSQL that `docker-compose.yml` starts (driver `psycopg`). The database tests need no setup: they start their own PostgreSQL container, so Docker must be running, and the GitHub Actions runners have it.
 
 Alembic reads `Base.metadata` and the same URL. Define a model in a module's `orm.py` and import it from code the module's routes reach, so that importing `app.routes` registers it, then run `make migration m="add notes"`, review the new file in `alembic/versions/`, and `make migrate`. A test fails when the models differ from the migrations.
 
