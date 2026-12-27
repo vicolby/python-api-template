@@ -8,3 +8,5 @@ doctests = true
 select = WPS, E999
 extend-exclude =
   .venv
+  mutants
+  alembic/versions

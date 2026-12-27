@@ -5,9 +5,11 @@ __pycache__/
 
 # Tool caches
 .coverage
+.hypothesis/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+mutants/
 
 # Local settings
 .env

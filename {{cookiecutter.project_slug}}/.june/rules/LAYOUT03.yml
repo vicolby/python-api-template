@@ -2,7 +2,7 @@
 id: LAYOUT03
 kind: structure
 severity: error
-message: "A generic module directly in app/ holds __init__.py, routes.py, schemas.py and its tests in tests/<module>/. Fix: add the missing entry, or move shared code into app/core/."
+message: "A generic module directly in app/ holds __init__.py, routes.py, schemas.py, handlers.py and its tests in tests/<module>/. Fix: add the missing entry, or move shared code into app/core/."
 match: "app/{module}/"
 ignores: [app/core, app/modules, app/db, app/extensions, app/services, app/utils]
-require: [__init__.py, routes.py, schemas.py, "/tests/{module}/"]
+require: [__init__.py, routes.py, schemas.py, handlers.py, "/tests/{module}/"]

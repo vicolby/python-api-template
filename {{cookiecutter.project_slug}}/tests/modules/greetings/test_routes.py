@@ -33,6 +33,16 @@ def test_blank_name_answers_unprocessable(
     assert response.json() == {"detail": "Name must not be blank"}
 
 
+def test_greeting_is_logged_by_its_handler(
+    client: TestClient,
+    log_messages: list[str],
+) -> None:
+    """The route wires the service to the hub, so the handler runs."""
+    client.post(GREETINGS_URL, json={NAME_FIELD: NAME})
+
+    assert "Greeting created, 11 characters\n" in log_messages
+
+
 def test_repeated_requests_are_independent(client: TestClient) -> None:
     """Posting the same name twice gives the same successful greeting."""
     client.post(GREETINGS_URL, json={NAME_FIELD: NAME})

@@ -1,0 +1,50 @@
+"""The engine and the request-scoped session."""
+
+from typing import TYPE_CHECKING
+
+import pytest
+from sqlalchemy import text
+
+from app.db.engine import create_db_engine, get_engine, get_session
+
+if TYPE_CHECKING:
+    from sqlalchemy import Engine
+
+TABLES = text(
+    "SELECT table_name FROM information_schema.tables "
+    "WHERE table_schema = 'public'",
+)
+
+
+def test_data_survives_new_engines(database_url: str) -> None:
+    """A table made through one engine is seen through another."""
+    first: Engine = create_db_engine(database_url)
+    with first.begin() as connection:
+        connection.execute(text("CREATE TABLE note (id INTEGER)"))
+    first.dispose()
+
+    second = create_db_engine(database_url)
+    with second.connect() as connection:
+        assert list(connection.execute(TABLES).scalars()) == ["note"]
+    second.dispose()
+
+
+def test_engine_is_built_once_from_the_settings(
+    configured_database: str,
+) -> None:
+    """The configured URL decides the engine, and it is reused."""
+    assert get_engine() is get_engine()
+    assert get_engine().url.database == configured_database.rsplit("/", 1)[1]
+
+
+@pytest.mark.usefixtures("configured_database")
+def test_each_request_gets_its_own_closed_session() -> None:
+    """A session works inside the request and is closed after it."""
+    requests = get_session()
+    session = next(requests)
+
+    assert session.execute(text("SELECT 1")).scalar_one() == 1
+    assert session.in_transaction()
+    requests.close()
+    assert not session.in_transaction()
+    assert next(get_session()) is not session

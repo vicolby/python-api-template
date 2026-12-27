@@ -2,8 +2,8 @@
 id: LAYOUT01
 kind: structure
 severity: error
-message: "app/ holds __init__.py, main.py, routes.py, core/ and modules/; its other files are config.py, exceptions.py and hub.py. Fix: add the missing entry, or move the file into core/, a module or another package."
+message: "app/ holds __init__.py, main.py, routes.py, hub.py, core/, db/ and modules/; its other files are config.py and exceptions.py. Fix: add the missing entry, or move the file into core/, a module or another package."
 match: app/
-require: [__init__.py, main.py, routes.py, core/, modules/]
+require: [__init__.py, main.py, routes.py, hub.py, core/, db/, modules/]
 extra: error
-allow: [config.py, exceptions.py, hub.py, "*/"]
+allow: [config.py, exceptions.py, "*/"]
