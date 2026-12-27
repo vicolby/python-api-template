@@ -32,7 +32,7 @@ dev = [
   # The extra bounds mypy to the versions the returns mypy plugin supports.
   "returns[compatible-mypy]>=0.31.0",
   "ruff>=0.17.8",
-  "testcontainers[postgres]>=4.14.0",
+  "testcontainers[postgres]>=4.16.0",
   "wemake-python-styleguide>=1.9.1",
 ]
 

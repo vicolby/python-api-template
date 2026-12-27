@@ -899,7 +899,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "returns", extras = ["compatible-mypy"], specifier = ">=0.31.0" },
     { name = "ruff", specifier = ">=0.17.8" },
-    { name = "testcontainers", extras = ["postgres"], specifier = ">=4.14.0" },
+    { name = "testcontainers", extras = ["postgres"], specifier = ">=4.16.0" },
     { name = "wemake-python-styleguide", specifier = ">=1.9.1" },
 ]
 

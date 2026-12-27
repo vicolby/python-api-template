@@ -9,11 +9,11 @@ A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemak
 Install [uv](https://docs.astral.sh/uv/), Docker and june (`brew install vicolby/tap/june`, 0.6.0 or newer), then:
 
 ```sh
-git init && make install   # dependencies from uv.lock, plus the pre-commit hooks
-docker compose up -d       # PostgreSQL for local development
-make migrate               # apply the database migrations
-make run                   # http://127.0.0.1:8000/docs
-make check                 # lint, typecheck, test, june verify
+git init && make install    # dependencies from uv.lock, plus the pre-commit hooks
+docker compose up -d --wait # PostgreSQL for local development
+make migrate                # apply the database migrations
+make run                    # http://127.0.0.1:8000/docs
+make check                  # lint, typecheck, test, june verify
 ```
 
 | Target | Runs |
