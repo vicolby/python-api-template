@@ -13,6 +13,7 @@ allow:
   - builders.py
   - constants.py
   - dependencies.py
+  - domain.py
   - exceptions.py
   - interfaces.py
   - models.py

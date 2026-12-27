@@ -1,0 +1,85 @@
+id: DOMAIN01
+valid:
+  - files: # the pure rules and the values they work on
+      app/modules/orders/domain.py: "from app.modules.orders import models\nfrom app.modules.orders.models import Order\nfrom app.core.events import Event"
+      app/modules/orders/models.py: ""
+      app/core/events.py: ""
+  - files: # the service is the shell: it imports the domain, and IO
+      app/modules/orders/service.py: "from app.modules.orders import domain, repository\nfrom app.services import mailer"
+      app/modules/orders/domain.py: ""
+      app/modules/orders/repository.py: ""
+      app/services/mailer.py: ""
+  - files: # a generic module at the top of app/
+      app/users/domain.py: "from app.users.models import User"
+      app/users/models.py: ""
+  - files: # standard library and third-party imports are checked by DOMAIN02
+      app/modules/orders/domain.py: "import dataclasses\nfrom decimal import Decimal"
+invalid:
+  - files:
+      app/modules/orders/domain.py: "from app.modules.orders.repository import OrderRepository"
+      app/modules/orders/repository.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files: # the same edge, spelled three other ways
+      app/modules/orders/domain.py: "from . import repository\nfrom .repository import OrderRepository\nimport app.modules.orders.repository as repository"
+      app/modules/orders/repository.py: ""
+    reports: [app/modules/orders/domain.py:1, app/modules/orders/domain.py:2, app/modules/orders/domain.py:3]
+  - files:
+      app/modules/orders/domain.py: "from app.modules.orders.service import OrderService"
+      app/modules/orders/service.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.modules.orders.services import OrderService"
+      app/modules/orders/services.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.modules.orders.routes import router"
+      app/modules/orders/routes.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.modules.orders.handlers import handle_created"
+      app/modules/orders/handlers.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.modules.orders.dependencies import get_service"
+      app/modules/orders/dependencies.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.modules.orders.orm import OrderRow"
+      app/modules/orders/orm.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files: # another module's repository is no better
+      app/modules/orders/domain.py: "from app.modules.users.repository import UserRepository"
+      app/modules/users/repository.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.db.engine import get_session"
+      app/db/engine.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files: # a client of an external service
+      app/modules/orders/domain.py: "from app.services import mailer"
+      app/services/mailer.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.hub import MessageHub"
+      app/hub.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.core.config import get_settings"
+      app/core/config.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.core import logs"
+      app/core/logs.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.core import telemetry"
+      app/core/telemetry.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app import routes"
+      app/routes.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files: # a generic module at the top of app/
+      app/users/domain.py: "from app.users.repository import UserRepository"
+      app/users/repository.py: ""
+    reports: [app/users/domain.py:1]

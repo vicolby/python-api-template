@@ -120,9 +120,11 @@ warn_required_dynamic_aliases = true
 
 [tool.mutmut]
 source_paths = ["app/"]
+# Only the pure functions: no IO to fake, and a mutant dies in milliseconds.
+only_mutate = ["app/*/domain.py"]
 pytest_add_cli_args_test_selection = ["tests/"]
-# mutmut runs the tests in a copy of the project: give it the migrations too.
-also_copy = ["alembic/", "alembic.ini"]
+# The database tests need Docker and say nothing about the pure functions.
+pytest_add_cli_args = ["--ignore=tests/db"]
 
 [tool.pytest.ini_options]
 addopts = ["--strict-markers"]
