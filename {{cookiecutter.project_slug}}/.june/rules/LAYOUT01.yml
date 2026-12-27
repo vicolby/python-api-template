@@ -1,4 +1,5 @@
 # The app package: entry points at the top, everything else in packages.
+# Clients of external services (a mailer, an object store) go in services/.
 id: LAYOUT01
 kind: structure
 severity: error

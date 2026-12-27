@@ -73,7 +73,7 @@ Each module keeps the decisions apart from the IO, so the decisions can be teste
 
 A rule that needs the time takes it as an argument, such as `now: datetime`: the service reads the clock and the domain function compares. `GreetingService.greet` shows the shape: it calls `domain.greet(name)` and publishes an event when the answer is a success. `greetings` stores nothing, so it has no `repository.py`; a module that does adds one, and its service reads through it before calling the domain and writes through it afterwards.
 
-Clients of external services, such as a mailer or an object store, do not live in modules: they go in the root `app/services/`, and a module's service receives the client it needs.
+Clients of external services, such as a mailer or an object store, do not live in modules, and a module has no `clients.py`: each client is a file in the root `app/services/` (`app/services/mailer.py`), and a module's service receives the client it needs. The template ships no example client. `LAYOUT01` allows `app/services/`, `LAYOUT02` rejects a `clients.py` in a module, `LAYER13` keeps `app/services/` from importing modules, and `DOMAIN01` keeps `domain.py` from importing it.
 
 `make mutate` runs [mutmut](https://github.com/boxed/mutmut) on the `domain.py` files only, because pure functions need no fakes and their mutants die in milliseconds. It changes the functions one small step at a time (`strip()` becomes `None`, `not` is dropped, a string changes) and runs the test suite against each change, skipping `tests/db`, which needs Docker. A change that no test notices *survived*, and `mutmut results` lists it. Show one with `uv run mutmut show <name>`, then add the test that fails when that change is made. `pyproject.toml` sets this up under `[tool.mutmut]`, and `mutmut run "app.modules.greetings.domain.*"` limits a run to one module.
 
@@ -103,7 +103,7 @@ Alembic reads `Base.metadata` and the same URL. Define a model in a module's `or
 
 | Rule | Enforces |
 | --- | --- |
-| `LAYOUT01` | `app/` holds its entry points, `hub.py`, `core/`, `db/` and `modules/`, and allows the reference's other app-level files and packages |
+| `LAYOUT01` | `app/` holds its entry points, `hub.py`, `core/`, `db/` and `modules/`, and allows the reference's other app-level files and packages, such as `services/` for external-service clients |
 | `LAYOUT02`, `LAYOUT03` | business and generic modules have routes, schemas, handlers and mirrored tests; both service spellings are allowed, and `domain.py`, `repository.py` and `dependencies.py` are optional |
 | `LAYOUT05`, `LAYOUT06` | `tests/` mirrors `app/` |
 | `LAYOUT07` | `app/db/` holds the declarative base and the engine |

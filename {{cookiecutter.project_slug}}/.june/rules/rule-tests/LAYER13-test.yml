@@ -37,6 +37,9 @@ valid:
   - files:
       app/services/example.py: "import bootstrap"
       bootstrap.py: ""
+  - files: # a module's service may use a client from app/services/
+      app/modules/orders/service.py: "from app.services import mailer"
+      app/services/mailer.py: ""
 invalid:
   - files:
       app/services/example.py: "from app.modules.orders.handlers import handle_created"
