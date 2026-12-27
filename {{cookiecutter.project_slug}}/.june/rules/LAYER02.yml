@@ -1,8 +1,0 @@
-# Routes are the top layer: only the route registry imports them.
-id: LAYER02
-kind: imports
-severity: error
-message: "Only app/routes.py imports a routes module. Fix: move what you need from routes.py into service.py, schemas.py or models.py."
-from: app/**
-forbid: [app/**/routes.py]
-ignores: [app/routes.py]

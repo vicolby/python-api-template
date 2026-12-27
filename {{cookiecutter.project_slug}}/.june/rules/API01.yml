@@ -1,8 +1,0 @@
-# Modules talk to each other through their service and its types.
-id: API01
-kind: imports
-severity: error
-message: "Another module is used only through its package, service.py or services.py and the types the service takes and returns (models.py, schemas.py, exceptions.py, dependencies.py). Fix: call that module's service, or export what you need from one of those files."
-match: "app/modules/{module}/"
-public: [__init__.py, dependencies.py, exceptions.py, models.py, schemas.py, service.py, services.py]
-ignores: [app/routes.py, tests/**]

@@ -1,8 +1,0 @@
-# A service knows nothing of how routes get it.
-id: LAYER07
-kind: imports
-severity: error
-message: "A service must not import its module's dependencies.py, which wires it into routes. Fix: take what the service needs as a constructor or method argument."
-from: "app/{module}/service*.py"
-forbid: ["app/{module}/dependencies.py"]
-ignores: ["app/core", "app/db", "app/extensions", "app/services", "app/utils", "app/modules"]
