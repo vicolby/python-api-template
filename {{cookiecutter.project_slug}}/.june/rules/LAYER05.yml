@@ -2,8 +2,8 @@
 id: LAYER05
 kind: imports
 severity: error
-message: "schemas.py must not import its module's service or dependencies. Fix: keep schemas to data; let routes call the service and build schemas from its results."
+message: "schemas.py must not import its module's service (service.py or services.py) or dependencies. Fix: keep schemas to data; let routes call the service and build schemas from its results."
 from: "app/modules/{module}/schemas.py"
 forbid:
   - "app/modules/{module}/dependencies.py"
-  - "app/modules/{module}/service.py"
+  - "app/modules/{module}/service*.py"

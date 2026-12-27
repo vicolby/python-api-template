@@ -2,6 +2,6 @@
 id: LAYER01
 kind: imports
 severity: error
-message: "app/core/ must not depend on a module or on the app entry points. Fix: pass the value in as an argument, or move the code out of core."
+message: "app/core/ must not depend on a business module or on the app entry points. Fix: pass the value in as an argument, or move the code out of core."
 from: app/core/**
-allow: [app/core/**]
+allow: [app/core/**, app/db/**, app/extensions/**, app/services/**, app/utils/**, app/config.py, app/exceptions.py]

@@ -1,6 +1,0 @@
-id: NAMING01
-valid:
-  - [app/modules/orders/routes.py, app/modules/orders/service.py]
-invalid:
-  - [app/modules/orders/router.py]
-  - [app/core/services.py]

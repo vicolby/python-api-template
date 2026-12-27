@@ -7,8 +7,34 @@ valid:
   - files: # a type-only import is no edge
       app/modules/orders/service.py: "from app.modules.billing import service"
       app/modules/billing/service.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.modules.orders import service"
+  - files:
+      app/users/service.py: "from app.modules.billing import service"
+      app/modules/billing/service.py: "from app.core import schemas"
+      app/core/schemas.py: ""
+  - files: # a type-only import is no edge
+      app/users/service.py: "from app.modules.billing import service"
+      app/modules/billing/service.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.users import service"
+  - files:
+      app/orders/service.py: "from app.billing import service"
+      app/billing/service.py: "from app.core import schemas"
+      app/core/schemas.py: ""
+  - files: # a type-only import is no edge
+      app/orders/service.py: "from app.billing import service"
+      app/billing/service.py: "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.orders import service"
 invalid:
   - files:
       app/modules/orders/service.py: "from app.modules.billing import service"
       app/modules/billing/service.py: "from app.modules.orders import service"
     reports: [app/modules/orders/service.py:1, app/modules/billing/service.py:1]
+  - files:
+      app/users/service.py: "from app.modules.billing import service"
+      app/modules/billing/service.py: "from app.users import service"
+    reports: [app/users/service.py:1, app/modules/billing/service.py:1]
+  - files:
+      app/orders/service.py: "from app.billing import service"
+      app/billing/service.py: "from app.orders import service"
+    reports: [app/orders/service.py:1, app/billing/service.py:1]
+  - files:
+      app/users/services.py: "from app.modules.orders import services"
+      app/modules/orders/services.py: "from app.users import services"
+    reports: [app/users/services.py:1, app/modules/orders/services.py:1]

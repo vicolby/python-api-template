@@ -7,7 +7,7 @@ uv.lock, which records it in normalized form.
 import re
 import sys
 
-SLUG = "{{ cookiecutter.project_slug }}"
+SLUG = {{ cookiecutter.project_slug | string_literal }}
 
 if not re.fullmatch(r"[a-z][a-z0-9]*(-[a-z0-9]+)*", SLUG):
     sys.exit(

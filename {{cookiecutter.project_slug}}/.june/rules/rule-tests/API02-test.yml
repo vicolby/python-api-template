@@ -1,0 +1,43 @@
+id: API02
+valid:
+  - files:
+      app/billing/service.py: "from app.orders.service import OrderService"
+      app/orders/service.py: ""
+  - files:
+      app/routes.py: "from app.orders import routes"
+      app/orders/routes.py: ""
+  - files:
+      tests/modules/orders/test_repository.py: "from app.orders import repository"
+      app/orders/repository.py: ""
+  - files:
+      app/users/services.py: "from app.orders.services import OrderService"
+      app/orders/services.py: ""
+  - files:
+      app/modules/orders/service.py: "from app.users.services import UserService"
+      app/users/services.py: ""
+  - files:
+      app/users/service.py: "from app.core import helpers"
+      app/core/helpers.py: ""
+  - files:
+      app/modules/orders/service.py: "from app.modules.billing import repository"
+      app/modules/billing/repository.py: ""
+  - files:
+      app/users/services.py: "from app.modules.orders.services import OrderService"
+      app/modules/orders/services.py: ""
+invalid:
+  - files:
+      app/billing/service.py: "from app.orders.repository import OrderRepository"
+      app/orders/repository.py: ""
+    reports: [app/billing/service.py:1]
+  - files:
+      app/users/services.py: "from app.orders.repository import OrderRepository"
+      app/orders/repository.py: ""
+    reports: [app/users/services.py:1]
+  - files:
+      app/modules/orders/service.py: "from app.users.repository import UserRepository"
+      app/users/repository.py: ""
+    reports: [app/modules/orders/service.py:1]
+  - files:
+      app/billing/service.py: "from app.users.private.repository import UserRepository"
+      app/users/private/repository.py: ""
+    reports: [app/billing/service.py:1]

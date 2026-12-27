@@ -13,7 +13,7 @@ class Settings(BaseSettings):
         frozen=True,
     )
 
-    app_name: str = "{{ cookiecutter.project_name }}"
+    app_name: str = {{ cookiecutter.project_name | string_literal }}
     debug: bool = False
 
 

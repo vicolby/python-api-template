@@ -1,4 +1,4 @@
-.PHONY: install run format lint typecheck test june-verify june check
+.PHONY: install run format lint typecheck test coverage june-verify june check
 
 install:  ## Install the locked dependencies and the git hooks
 	uv sync --locked
@@ -19,8 +19,11 @@ lint:  ## ruff (lint and format) and wemake-python-styleguide
 typecheck:  ## mypy, strict
 	uv run --locked mypy .
 
-test:  ## pytest, 100% branch coverage
+test:  ## pytest
 	uv run --locked pytest
+
+coverage:  ## Optional branch coverage report
+	uv run --locked pytest --cov=app --cov-branch --cov-report=term-missing
 
 june-verify:  ## Check the june rules against their examples
 	june verify

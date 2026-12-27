@@ -2,9 +2,9 @@
 id: LAYER04
 kind: imports
 severity: error
-message: "models.py must not import its module's service, schemas or dependencies. Fix: move the shared code into models.py, or invert the import."
+message: "models.py must not import its module's service (service.py or services.py), schemas or dependencies. Fix: move the shared code into models.py, or invert the import."
 from: "app/modules/{module}/models.py"
 forbid:
   - "app/modules/{module}/dependencies.py"
   - "app/modules/{module}/schemas.py"
-  - "app/modules/{module}/service.py"
+  - "app/modules/{module}/service*.py"
