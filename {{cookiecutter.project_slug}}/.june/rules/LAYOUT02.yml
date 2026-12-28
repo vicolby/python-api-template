@@ -2,7 +2,7 @@
 id: LAYOUT02
 kind: structure
 severity: error
-message: "A module in app/modules/ holds __init__.py, routes.py, schemas.py, handlers.py and its tests in tests/modules/<module>/, plus only the layout's other file names. Fix: add the missing entry, or rename the file to one of the allowed names."
+message: "A module in app/modules/ holds __init__.py, routes.py, schemas.py, handlers.py and its tests in tests/modules/<module>/, plus only the layout's other file names. Fix: add the missing entry, or rename the file to one of the allowed names. Clients of external services do not belong in a module: put them in app/services/."
 match: "app/modules/{module}/"
 require: [__init__.py, routes.py, schemas.py, handlers.py, "/tests/modules/{module}/"]
 extra: error
@@ -13,6 +13,7 @@ allow:
   - builders.py
   - constants.py
   - dependencies.py
+  - domain.py
   - exceptions.py
   - interfaces.py
   - models.py

@@ -31,8 +31,9 @@ test:  ## pytest
 coverage:  ## Optional branch coverage report
 	uv run --locked pytest --cov=app --cov-branch --cov-report=term-missing
 
-mutate:  ## Optional mutation testing: do the tests notice changed code?
+mutate:  ## Optional mutation testing of the pure functions in domain.py
 	uv run --locked mutmut run
+	uv run --locked mutmut results
 
 june-verify:  ## Check the june rules against their examples
 	june verify

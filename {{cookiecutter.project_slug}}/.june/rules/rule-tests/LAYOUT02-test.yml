@@ -3,8 +3,10 @@ valid:
   - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/schemas.py, app/modules/orders/handlers.py, app/modules/orders/service.py, tests/modules/orders/test_service.py]
   - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/schemas.py, app/modules/orders/handlers.py, app/modules/orders/service.py, app/modules/orders/models.py, app/modules/orders/repository.py, tests/modules/orders/test_service.py]
   - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/schemas.py, app/modules/orders/handlers.py, app/modules/orders/services.py, tests/modules/orders/test_services.py]
+  - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/schemas.py, app/modules/orders/handlers.py, app/modules/orders/service.py, app/modules/orders/domain.py, app/modules/orders/dependencies.py, app/modules/orders/models.py, app/modules/orders/repository.py, tests/modules/orders/test_service.py]
 invalid:
   - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/handlers.py, tests/modules/orders/test_service.py]
   - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/schemas.py, app/modules/orders/service.py, tests/modules/orders/test_service.py]
   - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/schemas.py, app/modules/orders/handlers.py, app/modules/orders/service.py]
   - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/schemas.py, app/modules/orders/handlers.py, app/modules/orders/service.py, app/modules/orders/views.py, tests/modules/orders/test_service.py]
+  - [app/modules/orders/__init__.py, app/modules/orders/routes.py, app/modules/orders/schemas.py, app/modules/orders/handlers.py, app/modules/orders/service.py, app/modules/orders/clients.py, tests/modules/orders/test_service.py]

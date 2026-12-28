@@ -1,4 +1,8 @@
-"""The greeting service, tested with a recording ``publish``."""
+"""The greeting service, tested with a recording ``publish``.
+
+The rules are tested in ``test_domain.py``. Here, the service only has to
+call them and announce what they decided.
+"""
 
 import dataclasses
 from typing import TYPE_CHECKING
@@ -18,23 +22,18 @@ def make_service() -> tuple[GreetingService, list[Event]]:
     return GreetingService(publish=published.append), published
 
 
-@pytest.mark.parametrize("name", ["Ada", "  Ada  "])
-def test_greet_returns_a_trimmed_greeting(name: str) -> None:
-    """A valid name produces the specified greeting."""
+def test_greet_returns_what_the_domain_decided() -> None:
+    """The service answers with the greeting of the domain."""
     service, _ = make_service()
 
-    assert service.greet(name).unwrap().message == "Hello, Ada!"
+    assert service.greet("  Ada  ").unwrap().message == "Hello, Ada!"
 
 
-@pytest.mark.parametrize("name", ["", " ", "\t\n"])
-def test_greet_rejects_blank_names(name: str) -> None:
-    """A blank name is a failure value, rather than a raised exception."""
+def test_greet_returns_the_failure_of_the_domain() -> None:
+    """A rejected name comes back as the domain's failure value."""
     service, _ = make_service()
 
-    error = service.greet(name).failure()
-
-    assert isinstance(error, ValueError)
-    assert str(error) == "Name must not be blank"
+    assert str(service.greet(" ").failure()) == "Name must not be blank"
 
 
 def test_greet_publishes_the_created_greeting() -> None:
