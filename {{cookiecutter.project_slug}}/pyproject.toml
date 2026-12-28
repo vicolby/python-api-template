@@ -8,6 +8,7 @@ requires-python = ">=3.14"
 dependencies = [
   "alembic>=1.20.1",
   "fastapi>=0.168.5",
+  "httpx>=0.28.1",
   "loguru>=0.8.0",
   "opentelemetry-exporter-otlp-proto-http>=1.46.2",
   "opentelemetry-instrumentation-fastapi>=0.67b2",
@@ -16,7 +17,7 @@ dependencies = [
   "psycopg[binary]>=3.3.0",
   "pydantic-settings>=2.16.4",
   "returns>=0.31.0",
-  "sqlalchemy>=2.1.10",
+  "sqlalchemy[asyncio]>=2.1.10",
   "uvicorn>=0.58.0",
 ]
 
@@ -47,6 +48,7 @@ line-length = 80
 extend-exclude = ["alembic/versions", "mutants"]
 
 [tool.ruff.lint]
+logger-objects = ["loguru.logger"]
 select = ["ALL"]
 ignore = [
   "COM812", # conflicts with `ruff format`, which owns trailing commas
@@ -58,6 +60,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "alembic/env.py" = [
   "INP001", # alembic/ is a script folder, and a package would shadow Alembic
+]
+"app/modules/*/dependencies.py" = [
+  "TC001", # FastAPI reads the parameter annotations at runtime
 ]
 "app/db/mixin.py" = [
   "TC003", # SQLAlchemy reads the Mapped[...] annotations at runtime
@@ -123,9 +128,11 @@ source_paths = ["app/"]
 # Only the pure functions: no IO to fake, and a mutant dies in milliseconds.
 only_mutate = ["app/*/domain.py"]
 pytest_add_cli_args_test_selection = ["tests/"]
-# The database tests need Docker and say nothing about the pure functions.
-pytest_add_cli_args = ["--ignore=tests/db"]
+# The tests that start PostgreSQL need Docker and say nothing about the pure
+# functions.
+pytest_add_cli_args = ["-m", "not docker"]
 
 [tool.pytest.ini_options]
 addopts = ["--strict-markers"]
+markers = ["docker: starts PostgreSQL with testcontainers, so needs Docker"]
 testpaths = ["tests"]
