@@ -60,7 +60,7 @@ jobs:
           set -eu
           url=http://127.0.0.1:8000
           docker run --detach --name my-service --publish 127.0.0.1:8000:8000 \
-            --health-interval 2s --health-start-period 1s my-service
+            --stop-timeout 10 --health-interval 2s --health-start-period 1s my-service
           trap 'docker logs my-service; docker rm --force my-service' EXIT
           health() { docker inspect --format '{{.State.Health.Status}}' my-service; }
           for _ in $(seq 30); do [ "$(health)" = healthy ] && break; sleep 1; done

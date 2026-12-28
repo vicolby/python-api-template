@@ -1,17 +1,13 @@
 """Service-wide routes that belong to no module."""
 
-import asyncio
 from http import HTTPStatus
 
-from fastapi import APIRouter
-from sqlalchemy import text
+from fastapi import APIRouter, Request
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import get_settings
 from app.core.exceptions import UnavailableError
 from app.core.problems import problem_docs
 from app.core.schemas import HealthRead
-from app.db.engine import SessionDep
 
 router = APIRouter(prefix="/health", tags=["core"])
 
@@ -32,14 +28,13 @@ def live() -> HealthRead:
         HTTPStatus.SERVICE_UNAVAILABLE: problem_docs("The database is down"),
     },
 )
-async def ready(session: SessionDep) -> HealthRead:
+async def ready(request: Request) -> HealthRead:
     """Answer that the service can serve requests: the database answers.
 
     A platform stops sending requests while this fails, and restarts nothing.
     """
     try:
-        async with asyncio.timeout(get_settings().ready_timeout):
-            await session.execute(text("SELECT 1"))
+        await request.app.state.database_probe.check()
     except (SQLAlchemyError, OSError, TimeoutError) as error:
         message = "The database is not reachable."
         raise UnavailableError(message) from error

@@ -46,7 +46,7 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
 # The exec form makes uvicorn the process that receives SIGTERM. It stops
 # listening, waits up to the graceful timeout for requests in flight, then
 # closes the database pool and the clients. Keep the timeout under the stop
-# timeout of the platform (10 seconds for `docker stop`) so that it is not
-# killed first.
+# timeout of the platform (set `docker run --stop-timeout 10`) so that it
+# is not killed first.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
      "--no-access-log", "--timeout-graceful-shutdown", "8"]

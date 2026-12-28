@@ -10,7 +10,7 @@ from app.core.exception_handlers import EXCEPTION_HANDLERS
 from app.core.logs import configure_logging, drain_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.telemetry import configure_telemetry
-from app.db.engine import dispose_engine
+from app.db.engine import DatabaseProbe, dispose_engine
 from app.routes import api_router
 from app.services.rates import close_exchange_rates
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 @contextlib.asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Serve requests, then close the connections the service opened.
 
     The logs are drained last, so that nothing logged while stopping is lost.
@@ -28,6 +28,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         shutdown.callback(drain_logging, get_settings())
         shutdown.push_async_callback(dispose_engine)
         shutdown.push_async_callback(close_exchange_rates)
+        probe = DatabaseProbe()
+        application.state.database_probe = probe
+        shutdown.push_async_callback(probe.close)
         yield
 
 

@@ -178,6 +178,8 @@ Describe a route's failures in its `responses` with `problem_docs("No such order
 
 When the application stops, its lifespan (`app/main.py`) closes what the service opened, in this order: the client of the exchange-rates API (`close_exchange_rates`), the pooled database connections (`dispose_engine`), then the logs. A client added in `app/services/` gets a `close_...` function in the same way, and a line in the lifespan.
 
+Readiness has at most one database probe in flight. If it times out, the response does not wait for the driver's cancellation cleanup, and further probes answer 503 until that cleanup finishes. Shutdown finishes any pending probe before closing the clients and pool.
+
 The connections to PostgreSQL are bounded, so that a slow or absent database fails requests rather than hanging them. They are set by variables, with these defaults:
 
 | Variable | Default | Sets |
@@ -197,11 +199,11 @@ Connections are also checked before use (`pool_pre_ping`). The limits belong to 
 
 ```sh
 make image
-docker run --rm --publish 8000:8000 --env {{ cookiecutter.__env_prefix }}DATABASE_URL=postgresql+psycopg://user:password@host:5432/db {{ cookiecutter.project_slug }}
+docker run --rm --stop-timeout 10 --publish 8000:8000 --env {{ cookiecutter.__env_prefix }}DATABASE_URL=postgresql+psycopg://user:password@host:5432/db {{ cookiecutter.project_slug }}
 docker run --rm --env {{ cookiecutter.__env_prefix }}DATABASE_URL=... {{ cookiecutter.project_slug }} alembic upgrade head
 ```
 
-The image logs JSON (`{{ cookiecutter.__env_prefix }}LOG_FORMAT=json`) and listens on port 8000. Its `HEALTHCHECK` asks `/health/live` every 30 seconds, with Python since the image has no `curl`: it checks the process, not the database, so a database outage does not restart the container; point a platform's readiness probe at `/health/ready`. `uvicorn` is the process that receives SIGTERM: it stops listening, waits up to 8 seconds for requests in flight, then runs the shutdown above and exits with status 0. Keep that wait under the stop timeout of the platform (10 seconds for `docker stop`), or raise both.
+The image logs JSON (`{{ cookiecutter.__env_prefix }}LOG_FORMAT=json`) and listens on port 8000. Its `HEALTHCHECK` asks `/health/live` every 30 seconds, with Python since the image has no `curl`: it checks the process, not the database, so a database outage does not restart the container; point a platform's readiness probe at `/health/ready`. `uvicorn` is the process that receives SIGTERM: it stops listening, waits up to 8 seconds for requests in flight, then runs the shutdown above and exits with status 0 when the platform allows enough time. Set the container's stop timeout explicitly with `docker run --stop-timeout 10` as above, or use `docker stop --timeout 10` for an existing container. Keep the graceful wait and cleanup under the platform's stop timeout, or raise that timeout too.
 
 ## june rules
 
