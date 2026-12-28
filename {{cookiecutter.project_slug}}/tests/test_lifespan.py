@@ -1,5 +1,6 @@
 """The lifespan of the app against a real database."""
 
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -14,6 +15,9 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.docker
 
+CLOSE_DEADLINE = 5
+POLL_INTERVAL = 0.05
+
 CONNECTIONS = text(
     "SELECT count(*) FROM pg_stat_activity WHERE datname = :name",
 )
@@ -23,6 +27,19 @@ def count_connections(admin: Engine, name: str | None) -> int:
     """Count the connections open to the database."""
     with admin.connect() as connection:
         return int(connection.scalar(CONNECTIONS, {"name": name}) or 0)
+
+
+def connections_left(admin: Engine, name: str | None) -> int:
+    """Count the connections until none is left, or the deadline passes.
+
+    A closed connection stays listed until its server process has exited.
+    """
+    deadline = time.monotonic() + CLOSE_DEADLINE
+    left = count_connections(admin, name)
+    while left and time.monotonic() < deadline:
+        time.sleep(POLL_INTERVAL)
+        left = count_connections(admin, name)
+    return left
 
 
 def test_shutdown_closes_every_connection(
@@ -36,7 +53,7 @@ def test_shutdown_closes_every_connection(
     with TestClient(create_app()) as client:
         client.get("/health/ready")
         serving = count_connections(admin, name)
-    stopped = count_connections(admin, name)
+    stopped = connections_left(admin, name)
     admin.dispose()
 
     assert (serving, stopped) == (1, 0)

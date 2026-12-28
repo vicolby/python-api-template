@@ -18,7 +18,7 @@ pytestmark = pytest.mark.docker
 
 READY = "/health/ready"
 CONNECTIONS = text(
-    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+    "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
     "WHERE datname = :name AND pid <> pg_backend_pid()",
 )
 
