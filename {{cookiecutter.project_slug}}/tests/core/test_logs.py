@@ -3,34 +3,17 @@
 import logging
 from typing import TYPE_CHECKING
 
-import pytest
 from loguru import logger
 
 from app.core.config import Settings
 from app.core.logs import configure_logging
+from tests.logs import fail_for, flush_logs
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    import pytest
 
 MESSAGE = "something happened"
 CALLER_NAME = "Ada Lovelace"
-
-
-@pytest.fixture(autouse=True)
-def _restore_logging() -> Iterator[None]:
-    """Leave loguru and the standard library as the test found them."""
-    root = logging.getLogger()
-    handlers = root.handlers.copy()
-    level = root.level
-    yield
-    logger.remove()
-    root.handlers = handlers
-    root.setLevel(level)
-
-
-def fail_for(name: str) -> None:
-    """Fail on a line that uses the name, as request code might."""
-    raise ValueError(len(name))
 
 
 def test_tracebacks_leave_out_variable_values(
@@ -43,6 +26,7 @@ def test_tracebacks_leave_out_variable_values(
     except ValueError:
         logging.getLogger("some.library").exception(MESSAGE)
 
+    flush_logs()
     logged = capsys.readouterr().err
     assert "fail_for" in logged
     assert CALLER_NAME not in logged
@@ -90,5 +74,6 @@ def test_level_filters_records(capsys: pytest.CaptureFixture[str]) -> None:
 
     logger.warning(MESSAGE)
     logger.error(MESSAGE)
+    flush_logs()
 
     assert capsys.readouterr().err.count(MESSAGE) == 1

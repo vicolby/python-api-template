@@ -13,7 +13,7 @@ from app.main import create_app
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-pytest_plugins = ["tests.postgres"]
+pytest_plugins = ["tests.logs", "tests.postgres"]
 
 URL_VARIABLE: Final = "{{ cookiecutter.__env_prefix }}DATABASE_URL"
 

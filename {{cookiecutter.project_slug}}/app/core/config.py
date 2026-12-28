@@ -25,6 +25,9 @@ class Settings(BaseSettings):
         "ERROR",
         "CRITICAL",
     ] = "INFO"
+    log_format: Literal["text", "json"] = "text"
+    environment: str = "development"
+    app_version: str = "0.1.0"
 
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4318/v1/traces"

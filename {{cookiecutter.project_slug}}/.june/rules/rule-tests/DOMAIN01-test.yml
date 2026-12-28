@@ -80,6 +80,10 @@ invalid:
       app/core/logs.py: ""
     reports: [app/modules/orders/domain.py:1]
   - files:
+      app/modules/orders/domain.py: "from app.core import middleware"
+      app/core/middleware.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
       app/modules/orders/domain.py: "from app.core import telemetry"
       app/core/telemetry.py: ""
     reports: [app/modules/orders/domain.py:1]

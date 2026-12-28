@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.db.engine import (
     create_db_engine,
@@ -13,14 +14,26 @@ from app.db.engine import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from sqlalchemy import Engine
 
 TABLES = text(
     "SELECT table_name FROM information_schema.tables "
     "WHERE table_schema = 'public'",
 )
+INVALID_INSERT = text("INSERT INTO note (id) VALUES (:value)")
+HIDDEN_PARAMETERS = "SQL parameters hidden due to hide_parameters=True"
 
 pytestmark = pytest.mark.docker
+
+
+@pytest.fixture
+def sync_engine(database_url: str) -> Iterator[Engine]:
+    """Build a synchronous engine on the test database, and dispose it."""
+    engine = create_db_engine(database_url)
+    yield engine
+    engine.dispose()
 
 
 def test_data_survives_new_engines(database_url: str) -> None:
@@ -70,3 +83,27 @@ async def test_disposing_builds_a_new_engine_next() -> None:
 
     assert get_engine() is not engine
     await dispose_engine()
+
+
+def test_sync_errors_hide_bound_parameters(sync_engine: Engine) -> None:
+    """The synchronous engine omits parameter reprs from failed inserts."""
+    with sync_engine.begin() as connection:
+        connection.execute(text("CREATE TABLE note (id INTEGER)"))
+        with pytest.raises(DBAPIError, match=HIDDEN_PARAMETERS):
+            connection.execute(INVALID_INSERT, {"value": "private-value"})
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("configured_database")
+async def test_async_errors_hide_bound_parameters() -> None:
+    """The request engine omits parameter reprs from failed inserts."""
+    try:
+        async with get_engine().begin() as connection:
+            await connection.execute(text("CREATE TABLE note (id INTEGER)"))
+            with pytest.raises(DBAPIError, match=HIDDEN_PARAMETERS):
+                await connection.execute(
+                    INVALID_INSERT,
+                    {"value": "private-value"},
+                )
+    finally:
+        await dispose_engine()

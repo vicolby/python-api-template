@@ -2,7 +2,7 @@
 
 {{ cookiecutter.project_description }}
 
-A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: the pure rules in `domain.py` return `Result` from [returns](https://github.com/dry-python/returns), and IO stays in the repository, the service and the clients in `app/services/`. Modules never import each other: they talk through events on an asynchronous message hub, logs go through [loguru](https://github.com/Delgan/loguru), traces through OpenTelemetry, and the database is PostgreSQL, set up with SQLAlchemy and Alembic.
+A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: the pure rules in `domain.py` return `Result` from [returns](https://github.com/dry-python/returns), and IO stays in the repository, the service and the clients in `app/services/`. Modules never import each other: they talk through events on an asynchronous message hub, logs go through [loguru](https://github.com/Delgan/loguru) as text or JSON, with request and trace ids, traces through OpenTelemetry, and the database is PostgreSQL, set up with SQLAlchemy and Alembic.
 
 ## Start
 
@@ -25,6 +25,7 @@ make check                  # lint, typecheck, test, june verify
 | `make mutate` | Optional [mutmut](https://github.com/boxed/mutmut) run: changes the pure functions in `domain.py` and lists the changes no test notices |
 | `make migrate` | `alembic upgrade head`: applies every database migration |
 | `make migration m="add notes"` | `alembic revision --autogenerate`: writes a migration from the changes to the ORM models |
+| `make run` | `uvicorn` with reload and without its own access log, which the app's access record replaces |
 | `make june-verify` | `june verify`: every rule in `.june/rules` against its examples |
 | `make june` | `june verify`, then judges this branch against the default branch |
 | `make format` | `ruff format` and `ruff check --fix` |
@@ -38,7 +39,7 @@ app/
 ├── main.py                  # create_app() and the ASGI app
 ├── routes.py                # registers every router
 ├── hub.py                   # MessageHub: awaits each event's handlers
-├── core/                    # shared: settings, logs, traces, events, base schemas, health route
+├── core/                    # shared: settings, logs, request ids and access log, traces, events, base schemas, health route
 ├── db/                      # SQLAlchemy base, mixins, async engine and sessions
 ├── services/                # clients of external services
 │   └── rates.py             # the exchange-rates API client, on httpx
@@ -78,7 +79,7 @@ tests/                       # mirrors app/
 | `GET /orders/{id}` | Answers the order as it was placed: the rate is stored with it, so reading never calls the rates API. HTTP 404 for an unknown id |
 | `PUT /orders/{id}/status` with `{"status": "paid"}` | Moves the order to `new`, `paid`, `shipped` or `cancelled` if the state machine allows (HTTP 409 if not) |
 
-`domain.py` holds the rules: `price` takes the promo code's share off the subtotal, then charges 8% tax on the rest, rounding to cents with halves up, and `next_status` allows new to paid or cancelled and paid to shipped or cancelled, so nothing leaves shipped or cancelled and nothing goes back to new. Amounts are rounded to two decimals in every currency, so a currency without minor units, such as JPY, still shows cents. `service.py` gets the rate from `app/services/rates.py`, calls the domain, stores the order through `repository.py` and publishes `OrderCreated` or `OrderStatusChanged`. The only sample promo code is `WELCOME10`, matched exactly, and currency codes must be three uppercase letters. Amounts are `Decimal`, and the API writes them as strings; the API's `items` are the `lines` of the Python code, because wemake-python-styleguide forbids the name `items`.
+`domain.py` holds the rules: `price` takes the promo code's share off the subtotal, then charges 8% tax on the rest, rounding to cents with halves up, and `next_status` allows new to paid or cancelled and paid to shipped or cancelled, so nothing leaves shipped or cancelled and nothing goes back to new. Amounts are rounded to two decimals in every currency, so a currency without minor units, such as JPY, still shows cents. `service.py` gets the rate from `app/services/rates.py`, calls the domain, stores the order through `repository.py` and publishes `OrderCreated` or `OrderStatusChanged`. The orders API has no authentication or ownership checks, so any caller can read and change any order: a real service must add access control before it serves real customers. The only sample promo code is `WELCOME10`, matched exactly, and currency codes must be three uppercase letters. Amounts are `Decimal`, and the API writes them as strings; the API's `items` are the `lines` of the Python code, because wemake-python-styleguide forbids the name `items`.
 
 The `notifications` module reacts to those events with loguru records produced by the functions in `app/modules/notifications/handlers.py` that the hub calls. It stores no data and exposes no HTTP endpoints. The two modules never import each other.
 
@@ -111,9 +112,33 @@ To react to an event from another module, write an `async` function in your `han
 
 ## Logs and traces
 
-`create_app()` sends every log record, including uvicorn's, through loguru as text, filtered by `{{ cookiecutter.__env_prefix }}LOG_LEVEL`. Log with `from loguru import logger`.
+`create_app()` sends every log record, including uvicorn's, through loguru to stderr, filtered by `{{ cookiecutter.__env_prefix }}LOG_LEVEL`. Log with `from loguru import logger`. Records are queued (`enqueue=True`) and written by another thread, so logging does not block async code. When the app stops, its lifespan writes out the queue and logs directly from then on, because uvicorn ends the process with SIGTERM right after shutdown, which would otherwise lose the last queued records.
 
-Set `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true` to trace every request with OpenTelemetry and export the spans over OTLP/HTTP to `{{ cookiecutter.__env_prefix }}OTEL_ENDPOINT` (default `http://localhost:4318/v1/traces`).
+`{{ cookiecutter.__env_prefix }}LOG_FORMAT` chooses the layout: `text` (the default) is a readable line followed by a traceback when present, and `json` is one JSON object per line for production:
+
+```json
+{"service": "My Service", "environment": "production", "version": "1.4.0", "request_id": "5b1c0f0e6c3a4d9b8e2f7a1d4c6b9e30", "method": "GET", "route": "/orders/{order_id}", "status": 200, "duration_ms": 3.42, "trace_id": "0af7651916cd43dd8448eb211c80319c", "span_id": "b7ad6b7169203331", "timestamp": "2026-12-28T12:00:00.123+00:00", "level": "INFO", "message": "GET /orders/{order_id} 200", "logger": "app.core.middleware", "function": "log_access", "line": 117}
+```
+
+Both formats emit `service`, `environment` and `version` on every record. Text access records also emit `method`, `route`, `status` and `duration_ms` as named fields.
+
+The JSON fields are:
+
+| Field | Holds |
+| --- | --- |
+| `timestamp`, `level`, `message`, `logger`, `function`, `line` | on every JSON record; the timestamp is UTC. Extra fields from `logger.bind(...)` join the record, but never replace these. Text uses a local timestamp and shows the level, logger, function and line before the message |
+| `service`, `environment`, `version` | on every record, from `{{ cookiecutter.__env_prefix }}APP_NAME`, `{{ cookiecutter.__env_prefix }}ENVIRONMENT` (default `development`) and `{{ cookiecutter.__env_prefix }}APP_VERSION`: set the version when you deploy, for example to the commit |
+| `request_id` | on records logged inside the request middleware's context, including the hub's handlers, access record and middleware's exception record |
+| `trace_id`, `span_id` | on every record logged inside an OpenTelemetry span, as hexadecimal |
+| `exception` | the traceback, with no variable values, when the record has an exception |
+
+`RequestContextMiddleware` (`app/core/middleware.py`) takes the `X-Request-ID` of the request, or makes one, and binds it to records inside its context with `logger.contextualize`. Responses sent through the middleware carry the `X-Request-ID` header. A value that is not 1 to 128 letters, digits, dots, dashes or underscores is replaced, so a caller cannot forge log lines. A crash is logged by the middleware with its traceback and request id, then re-raised. The framework renders HTTP 500, including its configured debug traceback when `{{ cookiecutter.__env_prefix }}DEBUG=true`. Those framework error responses bypass the middleware's response wrapper and carry no request-id header. If a streaming response has already started, its existing status and header remain. The middleware's exception record still carries the request id in both cases.
+
+The same middleware logs one access record per request: `method`, the route template (`/orders/{order_id}`, never the raw path), `status` and `duration_ms`. A crash before response start is logged with status 500; a crash after response start keeps the status already sent. A path that matches no route has `"route": null`. Request and response bodies, headers, query strings and raw paths are never logged, and tracebacks never show variable values (`diagnose=False`). SQLAlchemy statement errors show only their exception type and stack locations in both formats, omitting messages and chains because PostgreSQL diagnostics can contain request values. Both database engines also hide bound SQL parameters. Uvicorn's own access log is off, so a request is not logged twice: `make run` passes `--no-access-log`, and `configure_logging` silences the `uvicorn.access` logger even when the server starts without that flag.
+
+Set `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true` to trace every request with OpenTelemetry and export the spans over OTLP/HTTP to `{{ cookiecutter.__env_prefix }}OTEL_ENDPOINT` (default `http://localhost:4318/v1/traces`). Telemetry is configured last in `create_app()`, so its span is open around the middleware and the access record carries the trace ids. Crashes propagate through the instrumentation, which records the exception event and error status on the server span. Shipping logs to a collector is left to the platform that runs the service, which reads stderr.
+
+The tests that read the logs ask for the `json_logs` fixture (`tests/logs.py`), which makes the apps of the test log JSON, and build the app inside the test body.
 
 ## Database
 

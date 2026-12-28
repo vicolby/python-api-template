@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI
 
 from app.core.config import get_settings
-from app.core.logs import configure_logging
+from app.core.logs import configure_logging, drain_logging
+from app.core.middleware import RequestContextMiddleware
 from app.core.telemetry import configure_telemetry
 from app.db.engine import dispose_engine
 from app.routes import api_router
@@ -18,16 +19,22 @@ if TYPE_CHECKING:
 
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Serve requests, then close the connections the service opened."""
-    try:
+    """Serve requests, then close the connections the service opened.
+
+    The logs are drained last, so that nothing logged while stopping is lost.
+    """
+    async with contextlib.AsyncExitStack() as shutdown:
+        shutdown.callback(drain_logging, get_settings())
+        shutdown.push_async_callback(dispose_engine)
+        shutdown.push_async_callback(close_exchange_rates)
         yield
-    finally:
-        await close_exchange_rates()
-        await dispose_engine()
 
 
 def create_app() -> FastAPI:
-    """Build the application from the settings, with logs and traces."""
+    """Build the application from the settings, with logs and traces.
+
+    Telemetry comes last, so that its span is open around the middleware.
+    """
     settings = get_settings()
     configure_logging(settings)
     application = FastAPI(
@@ -36,6 +43,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     application.include_router(api_router)
+    application.add_middleware(RequestContextMiddleware)
     configure_telemetry(application, settings)
     return application
 
