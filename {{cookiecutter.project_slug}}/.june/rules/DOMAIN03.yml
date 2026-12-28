@@ -10,7 +10,45 @@ rule:
   any:
     # The clock.
     - kind: attribute
-      regex: '^((\w+\.)*(datetime|date)\.(now|utcnow|today)|(\w+\.)*time\.(time|time_ns|monotonic|monotonic_ns|perf_counter|perf_counter_ns|process_time|process_time_ns|sleep))$'
+      regex: '^((\w+\.)*(datetime|date)\.(now|utcnow|today)|(\w+\.)*time\.(time|time_ns|monotonic|monotonic_ns|perf_counter|perf_counter_ns|process_time|process_time_ns|clock_gettime|clock_gettime_ns|thread_time|thread_time_ns|sleep))$'
+    - kind: attribute
+      regex: '^(\w+\.)*time\.(localtime|gmtime|ctime|asctime)$'
+      not:
+        inside:
+          kind: call
+          field: function
+          has:
+            field: arguments
+            pattern:
+              context: f($TIME)
+              selector: argument_list
+              strictness: relaxed
+            not:
+              any:
+                - has:
+                    kind: none
+                    stopBy: {not: {kind: parenthesized_expression}}
+                - has: {kind: list_splat}
+                - has: {kind: dictionary_splat}
+    - kind: attribute
+      regex: '^(\w+\.)*time\.strftime$'
+      not:
+        inside:
+          kind: call
+          field: function
+          has:
+            field: arguments
+            pattern:
+              context: f($FORMAT, $TIME)
+              selector: argument_list
+              strictness: relaxed
+            not:
+              any:
+                - has:
+                    kind: none
+                    stopBy: {not: {kind: parenthesized_expression}}
+                - has: {kind: list_splat}
+                - has: {kind: dictionary_splat}
     # Randomness.
     - kind: attribute
       regex: '^((\w+\.)*(random|secrets)\.\w+|(\w+\.)*uuid\.uuid(1|4|6|7)|(\w+\.)*os\.urandom)$'
@@ -53,7 +91,7 @@ rule:
     - kind: import_from_statement
       regex: '(?s)^from\s+os\s+import\s.*\b(environ|environb|getenv|getenvb|putenv|unsetenv|urandom)\b'
     - kind: import_from_statement
-      regex: '(?s)^from\s+time\s+import\s.*\b(time|time_ns|monotonic|monotonic_ns|perf_counter|perf_counter_ns|process_time|process_time_ns|sleep)\b'
+      regex: '(?s)^from\s+time\s+import\s.*\b(time|time_ns|monotonic|monotonic_ns|perf_counter|perf_counter_ns|process_time|process_time_ns|clock_gettime|clock_gettime_ns|thread_time|thread_time_ns|localtime|gmtime|ctime|asctime|strftime|sleep)\b'
     - kind: import_from_statement
       regex: '(?s)^from\s+uuid\s+import\s.*\buuid(1|4|6|7)\b'
     - kind: import_statement
