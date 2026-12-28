@@ -16,6 +16,7 @@ from app.modules.orders.dependencies import OrderServiceDep
 from app.modules.orders.schemas import OrderCreate, OrderRead, StatusUpdate
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+INVALID_REQUEST = problem_docs("The request is not valid")
 
 
 @router.post(
@@ -45,7 +46,10 @@ async def create_order(
 
 @router.get(
     "/{order_id}",
-    responses={HTTPStatus.NOT_FOUND: problem_docs("No such order")},
+    responses={
+        HTTPStatus.NOT_FOUND: problem_docs("No such order"),
+        HTTPStatus.UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+    },
 )
 async def read_order(
     order_id: uuid.UUID,
@@ -63,6 +67,7 @@ async def read_order(
     responses={
         HTTPStatus.NOT_FOUND: problem_docs("No such order"),
         HTTPStatus.CONFLICT: problem_docs("The status cannot change so"),
+        HTTPStatus.UNPROCESSABLE_CONTENT: INVALID_REQUEST,
     },
 )
 async def update_order_status(

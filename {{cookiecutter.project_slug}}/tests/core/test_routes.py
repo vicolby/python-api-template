@@ -99,5 +99,6 @@ def test_a_documented_failure_is_a_problem(client: TestClient) -> None:
     assert unavailable["content"][PROBLEM] == {
         "schema": {"$ref": "#/components/schemas/Problem"},
     }
-    schema = document["components"]["schemas"]["Problem"]
-    assert "detail" in schema["properties"]
+    schemas = document["components"]["schemas"]
+    assert "detail" in schemas["Problem"]["properties"]
+    assert "HTTPValidationError" not in schemas
