@@ -18,15 +18,7 @@ if TYPE_CHECKING:
 @final
 @dataclasses.dataclass(frozen=True, eq=False, slots=True)
 class GreetingService:
-    """Greets callers and announces each greeting it creates.
-
-    The service is a thin shell around ``domain``: it holds no rules and no
-    request data. It needs nothing fetched, so it only announces events
-    through ``publish``, which the dependency gives it as
-    ``MessageHub.publish``. A module that stores data adds a
-    ``repository.py``, and the service reads through it before calling the
-    domain and writes through it afterwards.
-    """
+    """Greets callers and announces each greeting it creates."""
 
     publish: Publish
 

@@ -75,7 +75,7 @@ A rule that needs the time takes it as an argument, such as `now: datetime`: the
 
 Clients of external services, such as a mailer or an object store, do not live in modules, and a module has no `clients.py`: each client is a file in the root `app/services/` (`app/services/mailer.py`), and a module's service receives the client it needs. The template ships no example client. `LAYOUT01` allows `app/services/`, `LAYOUT02` rejects a `clients.py` in a module, `LAYER13` keeps `app/services/` from importing modules, and `DOMAIN01` keeps `domain.py` from importing it.
 
-`make mutate` runs [mutmut](https://github.com/boxed/mutmut) on the `domain.py` files only, because pure functions need no fakes and their mutants die in milliseconds. It changes the functions one small step at a time (`strip()` becomes `None`, `not` is dropped, a string changes) and runs the test suite against each change, skipping `tests/db`, which needs Docker. A change that no test notices *survived*, and `mutmut results` lists it. Show one with `uv run mutmut show <name>`, then add the test that fails when that change is made. `pyproject.toml` sets this up under `[tool.mutmut]`, and `mutmut run "app.modules.greetings.domain.*"` limits a run to one module.
+`make mutate` runs [mutmut](https://github.com/boxed/mutmut) on the `domain.py` files only. It changes the functions one small step at a time (`strip()` becomes `None`, `not` is dropped, a string changes) and selects the tests that exercise each mutated function from `tests/`, skipping `tests/db`, which needs Docker. A change that no test notices *survived*, and the target lists the results. Show one with `uv run --locked mutmut show <name>`, then add the test that fails when that change is made. `pyproject.toml` sets this up under `[tool.mutmut]`, and `uv run --locked mutmut run "app.modules.greetings.domain.*"` limits a run to one module.
 
 ## Services and events
 
@@ -99,7 +99,7 @@ Alembic reads `Base.metadata` and the same URL. Define a model in a module's `or
 
 ## june rules
 
-`.june/rules` enforces the layout and the imports. Each rule has examples in `rule-tests/`, and its message says how to fix a finding.
+`.june/rules` enforces the layout, imports and domain purity. Each rule has examples in `rule-tests/`, and its message says how to fix a finding.
 
 | Rule | Enforces |
 | --- | --- |

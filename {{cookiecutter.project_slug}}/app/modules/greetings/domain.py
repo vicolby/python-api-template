@@ -1,11 +1,4 @@
-"""The greeting rules, as pure functions.
-
-Nothing here touches the outside world: no database, HTTP client, logger,
-clock, randomness or environment. A function answers from its arguments
-alone, so a test needs no fixtures and mutation testing can check it with
-``make mutate``. ``service.py`` fetches what these functions need, calls
-them, and does something with the answer.
-"""
+"""Pure greeting rules, with IO owned by the service."""
 
 from returns.result import Failure, Result, Success
 
