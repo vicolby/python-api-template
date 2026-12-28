@@ -15,7 +15,25 @@ rule:
     - kind: attribute
       regex: '^((\w+\.)*(random|secrets)\.\w+|(\w+\.)*uuid\.uuid(1|4|6|7)|(\w+\.)*os\.urandom)$'
     - kind: call
-      regex: '^(\w+\.)*Random\(\s*(None)?\s*\)$'
+      all:
+        - has:
+            field: function
+            regex: '^(\w+\.)*Random$'
+        - has:
+            field: arguments
+            any:
+              - pattern:
+                  context: Random()
+                  selector: argument_list
+                  strictness: relaxed
+              - pattern:
+                  context: Random(None)
+                  selector: argument_list
+                  strictness: relaxed
+              - pattern:
+                  context: Random(x=None)
+                  selector: argument_list
+                  strictness: relaxed
     - kind: identifier
       regex: '^Random$'
       not:
