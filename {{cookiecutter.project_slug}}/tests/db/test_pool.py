@@ -1,99 +1,113 @@
 """The pool of the engine the service works with, from the settings."""
 
-import dataclasses
-from types import MappingProxyType
-from typing import Any, Final
+import asyncio
+import time
+from typing import TYPE_CHECKING
 
+import anyio
 import pytest
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy import text
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+from sqlalchemy.pool import QueuePool
 
-from app.core.config import get_settings
-from app.db import engine as engine_module
-from app.db.engine import create_async_db_engine
+from app.db.engine import create_db_engine
 
-URL = "postgresql+psycopg://user:secret@db.invalid:5432/app"
-PREFIX = "{{ cookiecutter.__env_prefix }}DATABASE_"
-DEFAULTS: Final = MappingProxyType(
-    {
-        "pool_pre_ping": True,
-        "hide_parameters": True,
-        "pool_size": 5,
-        "max_overflow": 10,
-        "pool_timeout": 10.0,
-        "pool_recycle": 1800,
-        "connect_args": {
-            "connect_timeout": 5,
-            "options": "-c statement_timeout=30000",
-        },
-    }
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
+ENGINE = "service_engine"
+POOL_TIMEOUT = 0.2
+PAST_RECYCLE = 1.5
+BACKEND = text("SELECT pg_backend_pid()")
+TERMINATE = text("SELECT pg_terminate_backend(:pid, 5000)")
+
+pytestmark = pytest.mark.docker
+
+
+async def backend_of(engine: AsyncEngine) -> int:
+    """Check out a connection, and give the server process behind it."""
+    async with engine.connect() as connection:
+        pid: int = await connection.scalar(BACKEND)
+    return pid
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    (ENGINE, "size", "waits"),
+    [
+        ({}, 5, 10.0),
+        ({"POOL_SIZE": "3", "POOL_TIMEOUT": "1.5"}, 3, 1.5),
+    ],
+    indirect=[ENGINE],
 )
-CHANGED: Final = MappingProxyType(
-    {
-        "POOL_SIZE": "3",
-        "MAX_OVERFLOW": "0",
-        "POOL_TIMEOUT": "1.5",
-        "POOL_RECYCLE": "60",
-        "CONNECT_TIMEOUT": "2",
-        "STATEMENT_TIMEOUT": "0.25",
-    }
-)
-CHANGED_OPTIONS: Final = MappingProxyType(
-    {
-        "pool_size": 3,
-        "max_overflow": 0,
-        "pool_timeout": 1.5,
-        "pool_recycle": 60,
-        "connect_args": {
-            "connect_timeout": 2,
-            "options": "-c statement_timeout=250",
-        },
-    }
-)
-
-
-@dataclasses.dataclass
-class EngineSpy:
-    """Builds the engines as SQLAlchemy does, and keeps how it was asked to."""
-
-    options: dict[str, Any] = dataclasses.field(default_factory=dict)
-
-    def __call__(self, url: str, **options: Any) -> AsyncEngine:  # noqa: ANN401
-        """Remember the options, and build the engine."""
-        self.options = options
-        return create_async_engine(url, **options)
-
-
-@pytest.fixture(autouse=True)
-def _fresh_settings() -> None:
-    """Read the settings again, with the variables of the test."""
-    get_settings.cache_clear()
-
-
-@pytest.fixture
-def spy(monkeypatch: pytest.MonkeyPatch) -> EngineSpy:
-    """Watch the options the service builds its engine with."""
-    watcher = EngineSpy()
-    monkeypatch.setattr(engine_module, "create_async_engine", watcher)
-    return watcher
-
-
-def test_the_pool_has_sensible_defaults(spy: EngineSpy) -> None:
-    """A few connections, a wait that ends, and connections that are renewed."""
-    create_async_db_engine(URL)
-
-    assert spy.options == DEFAULTS
-
-
-def test_the_pool_follows_the_settings(
-    monkeypatch: pytest.MonkeyPatch,
-    spy: EngineSpy,
+async def test_the_pool_follows_the_settings(
+    service_engine: AsyncEngine,
+    size: int,
+    waits: float,
 ) -> None:
-    """Each pool and timeout setting is read from its variable."""
-    for name, setting in CHANGED.items():
-        monkeypatch.setenv(f"{PREFIX}{name}", setting)
-    get_settings.cache_clear()
+    """The engine keeps a queue of connections, sized and timed as set."""
+    pool = service_engine.pool
 
-    engine = create_async_db_engine(URL)
+    assert isinstance(pool, QueuePool)
+    assert pool.size() == size
+    assert pool.timeout() == waits
 
-    assert spy.options == DEFAULTS | CHANGED_OPTIONS
-    assert engine.sync_engine.pool.size() == int(CHANGED["POOL_SIZE"])  # type: ignore[attr-defined]
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    (ENGINE, "connections"),
+    [
+        ({"POOL_TIMEOUT": "0.2"}, 15),
+        ({"POOL_TIMEOUT": "0.2", "POOL_SIZE": "1", "MAX_OVERFLOW": "1"}, 2),
+    ],
+    indirect=[ENGINE],
+)
+async def test_a_full_pool_waits_then_fails(
+    service_engine: AsyncEngine,
+    connections: int,
+) -> None:
+    """The pool opens its size and overflow, then waits the pool timeout."""
+    held = [service_engine.connect() for _ in range(connections)]
+    await asyncio.gather(*(connection.start() for connection in held))
+
+    started = time.perf_counter()
+    with pytest.raises(PoolTimeoutError):
+        await backend_of(service_engine)
+    waited = time.perf_counter() - started
+
+    await asyncio.gather(*(connection.close() for connection in held))
+    assert waited >= POOL_TIMEOUT
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ENGINE,
+    [{"POOL_RECYCLE": "1"}],
+    indirect=True,
+)
+async def test_an_old_connection_is_replaced(
+    service_engine: AsyncEngine,
+) -> None:
+    """A connection is reused until the pool recycle, then opened anew."""
+    first = await backend_of(service_engine)
+    reused = await backend_of(service_engine)
+    await anyio.sleep(PAST_RECYCLE)
+    renewed = await backend_of(service_engine)
+
+    assert reused == first
+    assert renewed != first
+
+
+@pytest.mark.anyio
+async def test_a_dropped_connection_is_replaced(
+    service_engine: AsyncEngine,
+    database_url: str,
+) -> None:
+    """A connection the server closed is checked before use, and replaced."""
+    dropped = await backend_of(service_engine)
+    other = create_db_engine(database_url)
+    with other.connect() as connection:
+        connection.execute(TERMINATE, {"pid": dropped})
+    other.dispose()
+
+    assert await backend_of(service_engine) != dropped
