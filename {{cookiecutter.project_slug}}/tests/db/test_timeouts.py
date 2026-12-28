@@ -3,8 +3,11 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import make_url, text
 from sqlalchemy.exc import DBAPIError
+
+from app.core.config import get_settings
+from app.db.engine import create_async_db_engine
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine
@@ -49,3 +52,19 @@ async def test_a_slow_statement_is_cancelled(
     async with service_engine.connect() as connection:
         with pytest.raises(DBAPIError, match="statement timeout"):
             await connection.execute(text("SELECT pg_sleep(10)"))
+
+
+@pytest.mark.anyio
+async def test_the_options_of_the_url_are_kept(database_url: str) -> None:
+    """A search path set in the URL applies, next to the statement timeout."""
+    url = make_url(database_url).update_query_dict(
+        {"options": "-c search_path=app"},
+    )
+    get_settings.cache_clear()
+    engine = create_async_db_engine(url.render_as_string(hide_password=False))
+    async with engine.connect() as connection:
+        path = await connection.scalar(text("SHOW search_path"))
+        timeout = await connection.scalar(text("SHOW statement_timeout"))
+    await engine.dispose()
+
+    assert (path, timeout) == ("app", "30s")

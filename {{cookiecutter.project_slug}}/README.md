@@ -187,7 +187,7 @@ The connections to PostgreSQL are bounded, so that a slow or absent database fai
 | `{{ cookiecutter.__env_prefix }}DATABASE_POOL_TIMEOUT` | 10 | seconds a request waits for a free connection |
 | `{{ cookiecutter.__env_prefix }}DATABASE_POOL_RECYCLE` | 1800 | seconds after which a connection is replaced, before a firewall or the server drops it silently |
 | `{{ cookiecutter.__env_prefix }}DATABASE_CONNECT_TIMEOUT` | 5 | seconds to open a connection |
-| `{{ cookiecutter.__env_prefix }}DATABASE_STATEMENT_TIMEOUT` | 30 | seconds PostgreSQL lets a statement run before it cancels it |
+| `{{ cookiecutter.__env_prefix }}DATABASE_STATEMENT_TIMEOUT` | 30 | seconds PostgreSQL lets a statement run before it cancels it, added to any `options` of the URL, such as a `search_path` |
 
 Connections are also checked before use (`pool_pre_ping`). The limits belong to the engine of the service: the synchronous engine of Alembic and the tests' setup code has no statement timeout, so that a slow migration is not cancelled. Keep the total of `POOL_SIZE` and `MAX_OVERFLOW`, times the number of processes, under the server's `max_connections`.
 
