@@ -1,6 +1,5 @@
 """Logging through loguru, with the standard library routed into it."""
 
-import functools
 import json
 import logging
 import sys
@@ -36,6 +35,7 @@ CONTEXT_FORMATS: Final = types.MappingProxyType(
         "duration_ms": " duration_ms={extra[duration_ms]}",
     },
 )
+EXCEPTION_FIELD: Final = "exception"
 EXCEPTION_FORMAT: Final = "\n{extra[exception]}"
 TEXT_FORMAT: Final = (
     "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
@@ -45,13 +45,6 @@ TEXT_FORMAT: Final = (
     " service={extra[service]} environment={extra[environment]}"
     " version={extra[version]}"
 )
-
-
-def copy_origin(record: logging.LogRecord, entry: Record) -> None:
-    """Make a loguru entry say it was logged where the record was."""
-    entry["name"] = record.name
-    entry["function"] = record.funcName
-    entry["line"] = record.lineno
 
 
 def add_trace_context(entry: Record) -> None:
@@ -82,7 +75,7 @@ def format_exception(exception: RecordException | None) -> str:
 def text_format(entry: Record) -> str:
     """Lay out a record as one readable line, then its traceback if any."""
     extra = entry["extra"]
-    extra["exception"] = format_exception(entry["exception"])
+    extra[EXCEPTION_FIELD] = format_exception(entry[EXCEPTION_FIELD])
     context = "".join(
         template
         for field, template in CONTEXT_FORMATS.items()
@@ -109,8 +102,8 @@ def json_format(entry: Record) -> str:
         "function": entry["function"],
         "line": entry["line"],
     }
-    if entry["exception"] is not None:
-        fields["exception"] = format_exception(entry["exception"])
+    if entry[EXCEPTION_FIELD] is not None:
+        fields[EXCEPTION_FIELD] = format_exception(entry[EXCEPTION_FIELD])
     extra["json"] = json.dumps(fields, default=str)
     return "{extra[json]}\n"
 
@@ -126,7 +119,15 @@ class InterceptHandler(logging.Handler):
             level = logger.level(record.levelname).name
         except ValueError:
             level = record.levelno
-        logger.patch(functools.partial(copy_origin, record)).opt(
+        logger.patch(
+            lambda entry: entry.update(
+                {
+                    "name": record.name,
+                    "function": record.funcName,
+                    "line": record.lineno,
+                },
+            ),
+        ).opt(
             exception=record.exc_info,
         ).log(level, record.getMessage())
 

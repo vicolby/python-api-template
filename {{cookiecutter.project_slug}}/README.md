@@ -114,7 +114,7 @@ To react to an event from another module, write an `async` function in your `han
 
 `create_app()` sends every log record, including uvicorn's, through loguru to stderr, filtered by `{{ cookiecutter.__env_prefix }}LOG_LEVEL`. Log with `from loguru import logger`. Records are queued (`enqueue=True`) and written by another thread, so logging does not block async code. When the app stops, its lifespan writes out the queue and logs directly from then on, because uvicorn ends the process with SIGTERM right after shutdown, which would otherwise lose the last queued records.
 
-`{{ cookiecutter.__env_prefix }}LOG_FORMAT` chooses the layout: `text` (the default) is one readable line for local development, and `json` is one JSON object per line for production:
+`{{ cookiecutter.__env_prefix }}LOG_FORMAT` chooses the layout: `text` (the default) is a readable line followed by a traceback when present, and `json` is one JSON object per line for production:
 
 ```json
 {"service": "My Service", "environment": "production", "version": "1.4.0", "request_id": "5b1c0f0e6c3a4d9b8e2f7a1d4c6b9e30", "method": "GET", "route": "/orders/{order_id}", "status": 200, "duration_ms": 3.42, "trace_id": "0af7651916cd43dd8448eb211c80319c", "span_id": "b7ad6b7169203331", "timestamp": "2026-12-28T12:00:00.123+00:00", "level": "INFO", "message": "GET /orders/{order_id} 200", "logger": "app.core.middleware", "function": "log_access", "line": 117}
@@ -122,9 +122,11 @@ To react to an event from another module, write an `async` function in your `han
 
 Both formats emit `service`, `environment` and `version` on every record. Text access records also emit `method`, `route`, `status` and `duration_ms` as named fields.
 
+The JSON fields are:
+
 | Field | Holds |
 | --- | --- |
-| `timestamp`, `level`, `message`, `logger`, `function`, `line` | on every record; the timestamp is UTC. Extra fields from `logger.bind(...)` join the record, but never replace these |
+| `timestamp`, `level`, `message`, `logger`, `function`, `line` | on every JSON record; the timestamp is UTC. Extra fields from `logger.bind(...)` join the record, but never replace these. Text uses a local timestamp and shows the level, logger, function and line before the message |
 | `service`, `environment`, `version` | on every record, from `{{ cookiecutter.__env_prefix }}APP_NAME`, `{{ cookiecutter.__env_prefix }}ENVIRONMENT` (default `development`) and `{{ cookiecutter.__env_prefix }}APP_VERSION`: set the version when you deploy, for example to the commit |
 | `request_id` | on records logged inside the request middleware's context, including the hub's handlers, access record and middleware's exception record |
 | `trace_id`, `span_id` | on every record logged inside an OpenTelemetry span, as hexadecimal |
