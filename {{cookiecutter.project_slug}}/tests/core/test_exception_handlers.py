@@ -49,6 +49,19 @@ def test_a_server_failure_is_logged_by_type(json_logs: JsonLogs) -> None:
     assert "db.internal" not in str(logged)
 
 
+def test_a_failure_without_a_cause_logs_none(
+    json_logs: JsonLogs,
+) -> None:
+    """A 5xx raised on its own has no cause in its record."""
+    serve().get("/problems/unavailable")
+
+    logged = json_logs()
+
+    warning = next(entry for entry in logged if entry["level"] == "WARNING")
+    assert warning["message"] == "UnavailableError answered a problem"
+    assert "cause" not in warning
+
+
 def test_an_unknown_path_is_a_problem() -> None:
     """The framework's own 404 has no other shape."""
     response = serve().get("/nowhere")

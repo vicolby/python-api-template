@@ -22,7 +22,6 @@ forbid:
   - app/core/config.py
   - app/core/logs.py
   - app/core/middleware.py
-  - app/core/openapi.py
   - app/core/problems.py
   - app/core/exception_handlers.py
   - app/core/routes.py

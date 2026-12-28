@@ -3,10 +3,12 @@
 import contextlib
 from typing import TYPE_CHECKING
 
+from fastapi import FastAPI
+
 from app.core.config import get_settings
+from app.core.exception_handlers import EXCEPTION_HANDLERS
 from app.core.logs import configure_logging, drain_logging
 from app.core.middleware import RequestContextMiddleware
-from app.core.openapi import ProblemAPI
 from app.core.telemetry import configure_telemetry
 from app.db.engine import dispose_engine
 from app.routes import api_router
@@ -14,8 +16,6 @@ from app.services.rates import close_exchange_rates
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
-
-    from fastapi import FastAPI
 
 
 @contextlib.asynccontextmanager
@@ -38,10 +38,11 @@ def create_app() -> FastAPI:
     """
     settings = get_settings()
     configure_logging(settings)
-    application = ProblemAPI(
+    application = FastAPI(
         title=settings.app_name,
         debug=settings.debug,
         lifespan=lifespan,
+        exception_handlers=dict(EXCEPTION_HANDLERS),
     )
     application.include_router(api_router)
     application.add_middleware(RequestContextMiddleware)

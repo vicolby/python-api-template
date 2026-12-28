@@ -16,6 +16,7 @@ from tests.problems import PROBLEM, problem
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+READY = "/health/ready"
 READY_TIMEOUT_VARIABLE = "{{ cookiecutter.__env_prefix }}READY_TIMEOUT"
 NOT_REACHABLE = problem(
     HTTPStatus.SERVICE_UNAVAILABLE,
@@ -57,7 +58,7 @@ def test_live_does_not_ask_the_database(client: TestClient) -> None:
 @pytest.mark.usefixtures("unreachable_database")
 def test_ready_fails_while_the_database_is_down(client: TestClient) -> None:
     """Connection refused answers 503 as a problem, with nothing private."""
-    response = client.get("/health/ready")
+    response = client.get(READY)
 
     assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
     assert response.headers["content-type"] == PROBLEM
@@ -69,7 +70,7 @@ def test_ready_fails_when_the_database_hangs() -> None:
     """A database that hangs fails the probe after the timeout, not never."""
     with TestClient(create_app()) as client:
         started = time.perf_counter()
-        response = client.get("/health/ready")
+        response = client.get(READY)
         waited = time.perf_counter() - started
 
     assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
@@ -83,7 +84,20 @@ def test_a_failing_probe_is_logged_by_type(
     log_messages: list[str],
 ) -> None:
     """The log says what failed, by type, and the address stays out of it."""
-    client.get("/health/ready")
+    client.get(READY)
 
     assert "UnavailableError answered a problem\n" in log_messages
     assert not any("127.0.0.1" in message for message in log_messages)
+
+
+def test_a_documented_failure_is_a_problem(client: TestClient) -> None:
+    """The OpenAPI document names the problem and its media type."""
+    document = client.get("/openapi.json").json()
+    responses = document["paths"][READY]["get"]["responses"]
+    unavailable = responses[str(HTTPStatus.SERVICE_UNAVAILABLE.value)]
+
+    assert unavailable["content"][PROBLEM] == {
+        "schema": {"$ref": "#/components/schemas/Problem"},
+    }
+    schema = document["components"]["schemas"]["Problem"]
+    assert "detail" in schema["properties"]

@@ -34,10 +34,10 @@ async def handle_api_error(_: Request, error: ApiError) -> Response:
     which tell what failed, but never its message, which may tell more.
     """
     if error.status >= HTTPStatus.INTERNAL_SERVER_ERROR:
-        logger.bind(
-            status=error.status.value,
-            cause=type(error.__cause__).__name__,
-        ).warning("{} answered a problem", type(error).__name__)
+        record = logger.bind(status=error.status.value)
+        if error.__cause__ is not None:
+            record = record.bind(cause=type(error.__cause__).__name__)
+        record.warning("{} answered a problem", type(error).__name__)
     return problem_response(error.status, detail=error.detail)
 
 

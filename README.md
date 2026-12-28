@@ -41,7 +41,6 @@ my-service/
 │   │   ├── exceptions.py  # failures with an HTTP status: not found, conflict, ...
 │   │   ├── logs.py  # loguru setup: text or JSON, request and trace ids
 │   │   ├── middleware.py  # request ids and the access log
-│   │   ├── openapi.py  # the app class: handlers for problems, documented as such
 │   │   ├── problems.py  # problem details responses, RFC 9457
 │   │   ├── routes.py  # liveness and readiness
 │   │   ├── schemas.py  # base pydantic schema, problem details
@@ -98,7 +97,6 @@ my-service/
 │   │   ├── test_logs_json.py
 │   │   ├── test_logs_text.py
 │   │   ├── test_middleware.py
-│   │   ├── test_openapi.py
 │   │   ├── test_routes.py
 │   │   ├── test_routes_database.py  # readiness follows a real database
 │   │   ├── test_telemetry.py

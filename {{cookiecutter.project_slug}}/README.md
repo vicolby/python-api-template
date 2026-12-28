@@ -167,7 +167,7 @@ Every failed request is answered as `application/problem+json`, the problem deta
 
 The domain returns its failures as values, and its exceptions subclass those of the core: `UnknownPromoCodeError` is an `UnprocessableError`, `InvalidTransitionError` a `ConflictError` and `OrderNotFoundError` a `NotFoundError`. A route that is given a failure raises it (`raise outcome.failure()`), and the handlers choose the status, so a route never maps a failure to a response. `RatesUnavailableError` is a `BadGatewayError` whose `detail` says only that the rates are unavailable, since its message may name the API's address: an exception whose message is not safe for the caller overrides `detail`. A failure answered with a status of 500 or more is logged with its type and its cause's, never with a message.
 
-Describe a route's failures in its `responses` with `problem_docs("No such order")` from `app/core/problems.py`, so that the OpenAPI document shows the problem schema: `ProblemAPI` (`app/core/openapi.py`) documents each failure, including a failed validation, as `application/problem+json`. `ERROR01` fails a module that uses `HTTPException`, which would set an error shape of its own.
+Describe a route's failures in its `responses` with `problem_docs("No such order")` from `app/core/problems.py`, so that the OpenAPI document shows the problem schema, as `application/problem+json`. `ERROR01` fails a module that uses `HTTPException`, which would set an error shape of its own.
 
 ## Health and shutdown
 
@@ -176,7 +176,7 @@ Describe a route's failures in its `responses` with `problem_docs("No such order
 | `GET /health/live` | 200 `{"status": "ok"}` while the process runs. It asks nothing of the database | the liveness probe: a platform restarts the service when it fails, and a database outage must not do that |
 | `GET /health/ready` | 200 `{"status": "ok"}` when the database answers `SELECT 1` within `{{ cookiecutter.__env_prefix }}READY_TIMEOUT` seconds (2 by default), else a 503 problem | the readiness probe: a platform stops sending requests while it fails, and recovers when the database does |
 
-When the application stops, its lifespan (`app/main.py`) closes what the service opened, in this order: the pooled database connections (`dispose_engine`), the client of the exchange-rates API (`close_exchange_rates`), then the logs. A client added in `app/services/` gets a `close_...` function in the same way, and a line in the lifespan.
+When the application stops, its lifespan (`app/main.py`) closes what the service opened, in this order: the client of the exchange-rates API (`close_exchange_rates`), the pooled database connections (`dispose_engine`), then the logs. A client added in `app/services/` gets a `close_...` function in the same way, and a line in the lifespan.
 
 The connections to PostgreSQL are bounded, so that a slow or absent database fails requests rather than hanging them. They are set by variables, with these defaults:
 
@@ -193,7 +193,7 @@ Connections are also checked before use (`pool_pre_ping`). The limits belong to 
 
 ## Container image
 
-`make image` builds the `Dockerfile` into an image named after the project. Its build has two stages: the first installs the locked dependencies without the dev group (`uv sync --locked`, cached by layer, so only a change of `uv.lock` reinstalls them), and the second copies the virtualenv, `app/` and `alembic/` onto a clean `python:3.14-slim` image. The service runs as the unprivileged user `app` (uid 10001), which owns nothing in `/app`. `.dockerignore` keeps `.git`, `.venv`, `.env`, the tests and the tool caches out of the build context.
+`make image` builds the `Dockerfile` into an image named after the project. Its build has two stages: the first installs the locked dependencies without the dev group (`uv sync --locked`, cached by layer, so only a change of `uv.lock` or `pyproject.toml` reinstalls them), and the second copies the virtualenv, `app/` and `alembic/` onto a clean `python:3.14-slim` image. The service runs as the unprivileged user `app` (uid 10001), which owns nothing in `/app`. `.dockerignore` keeps `.git`, `.venv`, `.env`, the tests and the tool caches out of the build context.
 
 ```sh
 make image
@@ -213,7 +213,7 @@ The image logs JSON (`{{ cookiecutter.__env_prefix }}LOG_FORMAT=json`) and liste
 | `LAYOUT02`, `LAYOUT03` | business and generic modules have routes, schemas, handlers and mirrored tests; both service spellings are allowed, and `domain.py`, `repository.py` and `dependencies.py` are optional |
 | `LAYOUT05`, `LAYOUT06` | `tests/` mirrors `app/` |
 | `LAYOUT07` | `app/db/` holds the declarative base and the engine |
-| `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, the settings in `app/config.py` or `app/core/`, or the logging, tracing, middleware, problems, OpenAPI, exception handlers and routes in `app/core/` or `app/extensions/`; `app/core/exceptions.py` holds no IO and is allowed |
+| `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, the settings in `app/config.py` or `app/core/`, or the logging, tracing, middleware, problems, exception handlers and routes in `app/core/` or `app/extensions/`; `app/core/exceptions.py` holds no IO and is allowed |
 | `DOMAIN02` | `domain.py` does not import an IO library: sqlalchemy, alembic, psycopg, httpx, requests, aiohttp, fastapi, starlette, loguru, logging, opentelemetry, pydantic_settings, subprocess or socket |
 | `DOMAIN03` | `domain.py` does not read the clock, randomness or the environment: `datetime.now()`, `time.time()`, `random.choice()`, `uuid.uuid4()`, `os.environ` and the like, also when imported by name or passed by reference |
 | `LAYER01`, `LAYER10`, `LAYER11`, `LAYER12`, `LAYER13` | shared and infrastructure packages (`core`, `db`, `utils`, `extensions`, `services`) do not import business modules or app entry points |

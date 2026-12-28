@@ -7,6 +7,7 @@ from app.core.exceptions import (
     BadGatewayError,
     ConflictError,
     NotFoundError,
+    UnavailableError,
     UnprocessableError,
 )
 
@@ -52,3 +53,10 @@ def bad_gateway() -> None:
     """Fail because a service behind this one failed."""
     message = "Backend is down"
     raise BadGatewayError(message) from ConnectionError("db.internal:5432")
+
+
+@router.get("/problems/unavailable")
+def unavailable() -> None:
+    """Fail as a service that cannot answer, with no cause behind it."""
+    message = "Try later"
+    raise UnavailableError(message)

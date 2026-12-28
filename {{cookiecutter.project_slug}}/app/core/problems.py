@@ -13,6 +13,7 @@ from starlette.responses import JSONResponse
 from app.core.schemas import FieldProblem, Problem
 
 PROBLEM_MEDIA_TYPE: Final = "application/problem+json"
+PROBLEM_REF: Final = "#/components/schemas/Problem"
 
 
 class ProblemResponse(JSONResponse):
@@ -53,6 +54,11 @@ def problem_response(
 def problem_docs(description: str) -> dict[str, Any]:
     """Describe a failed response of a route in the OpenAPI document.
 
-    ``ProblemAPI`` turns its JSON into ``application/problem+json``.
+    The model puts the schema of ``Problem`` in the document, and the content
+    names the media type the response is sent as.
     """
-    return {"model": Problem, "description": description}
+    return {
+        "model": Problem,
+        "description": description,
+        "content": {PROBLEM_MEDIA_TYPE: {"schema": {"$ref": PROBLEM_REF}}},
+    }

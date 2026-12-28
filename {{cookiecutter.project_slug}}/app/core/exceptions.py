@@ -1,9 +1,9 @@
 """The failures a caller hears about, each with its HTTP status.
 
 A module's own exceptions subclass one of these, so that the handlers in
-``app/core/problems.py`` answer them all in one format, and no route maps a
-failure to a response itself. The classes hold no IO, so ``domain.py`` may
-import them.
+``app/core/exception_handlers.py`` answer them all in one format, and no
+route maps a failure to a response itself. The classes hold no IO, so
+``domain.py`` may import them.
 """
 
 from http import HTTPStatus

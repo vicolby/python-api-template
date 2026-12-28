@@ -91,10 +91,6 @@ invalid:
       app/core/telemetry.py: ""
     reports: [app/modules/orders/domain.py:1]
   - files:
-      app/modules/orders/domain.py: "from app.core import openapi"
-      app/core/openapi.py: ""
-    reports: [app/modules/orders/domain.py:1]
-  - files:
       app/modules/orders/domain.py: "from app.core import problems"
       app/core/problems.py: ""
     reports: [app/modules/orders/domain.py:1]
