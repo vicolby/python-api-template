@@ -13,10 +13,10 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.core.telemetry import configure_telemetry
 from app.main import create_app
-from tests.core.probes import build_app
+from tests.core.probes import REQUEST_ID_HEADER, build_app
 from tests.core.traces import traced_request
 
 if TYPE_CHECKING:
@@ -99,11 +99,17 @@ def test_untraced_records_have_no_trace_ids(
     ("path", "status"),
     [("/boom", HTTPStatus.INTERNAL_SERVER_ERROR), ("/stream", HTTPStatus.OK)],
 )
+@pytest.mark.parametrize("debug", [False, True])
 def test_crashes_record_an_exception_on_the_server_span(
     path: str,
     status: HTTPStatus,
+    debug: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    json_logs: JsonLogs,
 ) -> None:
     """Crashes before and after response start retain tracing diagnostics."""
+    monkeypatch.setenv("{{ cookiecutter.__env_prefix }}DEBUG", str(debug))
+    get_settings.cache_clear()
     exporter = InMemorySpanExporter()
     application = build_app()
     provider = configure_telemetry(
@@ -114,7 +120,10 @@ def test_crashes_record_an_exception_on_the_server_span(
     assert provider is not None
 
     with TestClient(application, raise_server_exceptions=False) as client:
-        assert client.get(path).status_code == status
+        assert client.get(
+            path,
+            headers={REQUEST_ID_HEADER: "req-traced-crash"},
+        ).status_code == status
     provider.force_flush()
     FastAPIInstrumentor.uninstrument_app(application)
     provider.shutdown()
@@ -136,3 +145,8 @@ def test_crashes_record_an_exception_on_the_server_span(
         )
         for event in span.events
     ]
+    assert [
+        entry["request_id"]
+        for entry in json_logs()
+        if entry["message"] == "Unhandled exception"
+    ] == ["req-traced-crash"]

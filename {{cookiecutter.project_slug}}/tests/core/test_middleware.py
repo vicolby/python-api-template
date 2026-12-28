@@ -1,11 +1,13 @@
 """Request ids."""
 
 import re
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
 from loguru import logger
 
+from app.core.config import get_settings
 from tests.core.probes import REQUEST_ID_HEADER, access_records, serve
 
 if TYPE_CHECKING:
@@ -76,3 +78,39 @@ def test_the_request_id_ends_with_the_request(
     logger.info("between requests")
 
     assert "request_id" not in json_logs()[0]
+
+
+@pytest.mark.parametrize(
+    ("debug", "accept", "content_type"),
+    [
+        (False, "text/plain", "text/plain"),
+        (False, "text/html", "text/plain"),
+        (True, "text/plain", "text/plain"),
+        (True, "text/html", "text/html"),
+    ],
+)
+def test_framework_renders_crashes(
+    debug: bool,
+    accept: str,
+    content_type: str,
+    monkeypatch: pytest.MonkeyPatch,
+    json_logs: JsonLogs,
+) -> None:
+    """The debug setting and Accept header control framework error output."""
+    monkeypatch.setenv("{{ cookiecutter.__env_prefix }}DEBUG", str(debug))
+    get_settings.cache_clear()
+
+    response = serve().get("/boom", headers={"Accept": accept})
+
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+    media_type = response.headers["content-type"].partition(";")[0]
+    assert media_type == content_type
+    assert REQUEST_ID_HEADER not in response.headers
+    if debug:
+        assert "RuntimeError" in response.text
+        assert "kaboom" in response.text
+    else:
+        assert response.text == "Internal Server Error"
+    assert access_records(json_logs())[0]["status"] == (
+        HTTPStatus.INTERNAL_SERVER_ERROR
+    )

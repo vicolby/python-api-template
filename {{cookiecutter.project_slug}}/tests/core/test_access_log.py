@@ -3,6 +3,8 @@
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
+import pytest
+
 from tests.core.probes import (
     REQUEST_ID_HEADER,
     access_record,
@@ -56,22 +58,33 @@ def test_bodies_and_headers_are_not_logged(json_logs: JsonLogs) -> None:
 
 
 def test_a_crash_is_answered_and_logged(json_logs: JsonLogs) -> None:
-    """The response is 500 with the request id, and so is the access record."""
+    """The framework answers 500, and the access record names the request."""
     response = serve().get("/boom", headers={REQUEST_ID_HEADER: CRASH_ID})
 
     record = access_record(json_logs())
 
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-    assert response.headers[REQUEST_ID_HEADER] == CRASH_ID
+    assert REQUEST_ID_HEADER not in response.headers
+    assert response.text == "Internal Server Error"
     assert record["status"] == HTTPStatus.INTERNAL_SERVER_ERROR
     assert record["request_id"] == CRASH_ID
 
 
-def test_a_crash_traceback_names_the_request(json_logs: JsonLogs) -> None:
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [("/boom", HTTPStatus.INTERNAL_SERVER_ERROR), ("/stream", HTTPStatus.OK)],
+)
+def test_a_crash_traceback_names_the_request(
+    json_logs: JsonLogs,
+    path: str,
+    status: HTTPStatus,
+) -> None:
     """The traceback is one record, with the request id and no variables."""
-    serve().get("/boom", headers={REQUEST_ID_HEADER: CRASH_ID})
+    serve().get(path, headers={REQUEST_ID_HEADER: CRASH_ID})
 
-    failure = next(entry for entry in json_logs() if "exception" in entry)
+    entries = json_logs()
+    failure = next(entry for entry in entries if "exception" in entry)
 
     assert failure["request_id"] == CRASH_ID
     assert "RuntimeError: kaboom" in failure["exception"]
+    assert access_record(entries)["status"] == status

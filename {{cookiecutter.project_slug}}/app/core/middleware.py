@@ -7,9 +7,7 @@ import uuid
 from typing import TYPE_CHECKING, Final
 
 from loguru import logger
-from opentelemetry import trace
 from starlette.datastructures import Headers, MutableHeaders
-from starlette.responses import PlainTextResponse
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -51,7 +49,8 @@ class RequestContextMiddleware:
     """Give each request an id and log one access record for it.
 
     The id is the request's ``X-Request-ID`` header or a new one. It is bound
-    to every log record of the request, and returned in the response header.
+    to log records inside the middleware, and returned in the header of
+    responses sent through it. Framework error responses bypass that header.
     The access record has the method, the route template, the status and
     the duration. Bodies, headers, query strings and raw paths are never
     logged.
@@ -84,36 +83,24 @@ class RequestContextMiddleware:
         scope: Scope,
         receive: Receive,
     ) -> None:
-        """Pass the request on, and answer 500 if the application crashes.
+        """Log crashes in the request context, then let the framework respond.
 
-        The answer is made here, inside the logging context, so that the
-        traceback is logged with the request id and the response carries it.
+        A crash before response start is logged as 500. A later crash keeps
+        the status already sent. Both propagate to the framework renderer.
         """
         try:
             await self.app(scope, receive, exchange.respond)
-        except Exception as exc:
+        except Exception:
             logger.exception("Unhandled exception")
-            if exchange.status is not None:
-                raise
-            span = trace.get_current_span()
-            if span.is_recording():
-                span.record_exception(exc)
-                span.set_status(
-                    trace.Status(
-                        trace.StatusCode.ERROR,
-                        f"{type(exc).__name__}: {exc}",
-                    ),
-                )
-            await PlainTextResponse(
-                "Internal Server Error",
-                status_code=INTERNAL_ERROR,
-            )(scope, receive, exchange.respond)
+            if exchange.status is None:
+                exchange.status = INTERNAL_ERROR
+            raise
         finally:
             log_access(scope, exchange)
 
 
 def log_access(scope: Scope, exchange: Exchange) -> None:
-    """Log the one access record of a request that was answered."""
+    """Log one access record for an answered or failed request."""
     if exchange.status is None:
         return
     route = getattr(scope.get("route"), "path", None)

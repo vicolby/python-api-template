@@ -43,7 +43,7 @@ def test_failed_order_does_not_log_request_values(
 
     logged = capsys.readouterr().err
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-    assert response.headers["X-Request-ID"]
+    assert "X-Request-ID" not in response.headers
     assert logged.count("Unhandled exception") == 1
     assert "DataError" in logged
     assert "Traceback (most recent call last):" in logged
