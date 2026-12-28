@@ -33,6 +33,20 @@ RECOVERY_DEADLINE = 5
 POLL_INTERVAL = 0.05
 
 
+def wait_until_ready(client: TestClient) -> None:
+    """Allow cold connection setup or recovery before testing an outage."""
+    deadline = time.monotonic() + RECOVERY_DEADLINE
+    response = client.get(READY)
+    while (
+        response.status_code != HTTPStatus.OK
+        and time.monotonic() < deadline
+    ):
+        time.sleep(POLL_INTERVAL)
+        response = client.get(READY)
+
+    assert response.status_code == HTTPStatus.OK
+
+
 @pytest.fixture
 def pausable_database(
     monkeypatch: pytest.MonkeyPatch,
@@ -61,7 +75,7 @@ def test_ready_is_bounded_when_a_pooled_connection_hangs(
     """
     database = pausable_database.get_wrapped_container()
     with TestClient(create_app()) as client:
-        assert client.get(READY).status_code == HTTPStatus.OK
+        wait_until_ready(client)
         database.pause()
         try:
             for _ in range(3):
@@ -75,16 +89,7 @@ def test_ready_is_bounded_when_a_pooled_connection_hangs(
         finally:
             database.unpause()
 
-        deadline = time.monotonic() + RECOVERY_DEADLINE
-        response = client.get(READY)
-        while (
-            response.status_code != HTTPStatus.OK
-            and time.monotonic() < deadline
-        ):
-            time.sleep(POLL_INTERVAL)
-            response = client.get(READY)
-
-        assert response.status_code == HTTPStatus.OK
+        wait_until_ready(client)
 
 
 def test_shutdown_finishes_a_hung_readiness_probe(
@@ -94,7 +99,7 @@ def test_shutdown_finishes_a_hung_readiness_probe(
     database = pausable_database.get_wrapped_container()
     try:
         with TestClient(create_app()) as client:
-            assert client.get(READY).status_code == HTTPStatus.OK
+            wait_until_ready(client)
             database.pause()
             response = client.get(READY)
             assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE

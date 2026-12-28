@@ -182,4 +182,4 @@ Follow the [generated README]({{cookiecutter.project_slug}}/README.md#start) for
 | `project_description` | `A FastAPI service.` |
 | `author_name`, `author_email` | placeholders |
 
-This repository's CI generates a Python 3.14 project, runs every check on it, builds its image and probes the running container (healthcheck, non-root user, readiness without a database, graceful stop), and runs june over the whole generated tree. Generation regressions exercise metadata escaping and the generated application through its HTTP interface.
+This repository's CI generates a Python 3.14 project, runs every check on it, builds its image and probes the running container (healthcheck, non-root user, readiness without a database, graceful stop of an idle container), and runs june over the whole generated tree. Generation regressions exercise metadata escaping and the generated application through its HTTP interface.
