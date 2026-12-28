@@ -9,7 +9,8 @@ from app.core.config import get_settings
 from app.main import create_app
 from tests.logs import LOG_FORMAT_VARIABLE, flush_logs
 
-SECRET = "private-order-sku"
+PRIVATE_SKU = "private-order-sku"
+TRACEBACK = ("DataError", "Traceback (most recent call last):")
 
 pytestmark = pytest.mark.docker
 
@@ -31,7 +32,7 @@ def test_failed_order_does_not_log_request_values(
             json={
                 "items": [
                     {
-                        "sku": SECRET + "\0",
+                        "sku": f"{PRIVATE_SKU}\0",
                         "unit_price": "1",
                         "quantity": 1,
                     },
@@ -45,6 +46,5 @@ def test_failed_order_does_not_log_request_values(
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
     assert "X-Request-ID" not in response.headers
     assert logged.count("Unhandled exception") == 1
-    assert "DataError" in logged
-    assert "Traceback (most recent call last):" in logged
-    assert SECRET not in logged
+    assert all(line in logged for line in TRACEBACK)
+    assert PRIVATE_SKU not in logged

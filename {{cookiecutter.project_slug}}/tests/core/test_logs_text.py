@@ -69,7 +69,7 @@ def test_text_leaves_out_ids_it_does_not_have(
     assert "trace_id=" not in logged
 
 
-def test_text_emits_constant_fields_on_every_record(
+def test_every_text_record_has_constant_fields(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Application and library records emit the required deployment fields."""
@@ -81,16 +81,17 @@ def test_text_emits_constant_fields_on_every_record(
         ),
     )
 
-    logger.info(MESSAGE)
-    logging.getLogger("some.library").warning(MESSAGE)
+    emitters = (logger.info, logging.getLogger("some.library").warning)
+    for emit in emitters:
+        emit(MESSAGE)
     flush_logs()
 
     lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 2
+    assert len(lines) == len(emitters)
     assert all(METADATA in line for line in lines)
 
 
-def test_text_access_record_emits_all_request_fields(
+def test_text_access_record_has_request_fields(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The emitted access record includes the route and elapsed time."""

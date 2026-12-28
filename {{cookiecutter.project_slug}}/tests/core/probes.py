@@ -1,6 +1,6 @@
 """The real app with routes to log and to fail, for the logging tests."""
 
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Final
 
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
@@ -15,8 +15,6 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
 
 REQUEST_ID_HEADER: Final = "X-Request-ID"
-
-type Entries = list[dict[str, Any]]
 
 router = APIRouter()
 
@@ -67,15 +65,3 @@ def serve() -> TestClient:
     the stream that stderr is, between a fixture and the test.
     """
     return TestClient(build_app(), raise_server_exceptions=False)
-
-
-def access_records(entries: Entries) -> Entries:
-    """Keep the access records among the logged entries."""
-    return [entry for entry in entries if "duration_ms" in entry]
-
-
-def access_record(entries: Entries) -> dict[str, Any]:
-    """Return the access record, which must be the only one logged."""
-    records = access_records(entries)
-    assert len(records) == 1
-    return records[0]

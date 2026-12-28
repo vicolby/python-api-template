@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 
 LOG_FORMAT_VARIABLE: Final = "{{ cookiecutter.__env_prefix }}LOG_FORMAT"
 
+type Entries = list[dict[str, Any]]
+
 
 def flush_logs() -> None:
     """Wait until every queued log record has been written."""
@@ -31,7 +33,7 @@ class JsonLogs:
 
     capsys: pytest.CaptureFixture[str]
 
-    def __call__(self) -> list[dict[str, Any]]:
+    def __call__(self) -> Entries:
         """Parse every line written to stderr since the last call.
 
         The queue of records is written out first.
@@ -41,6 +43,18 @@ class JsonLogs:
             json.loads(line)
             for line in self.capsys.readouterr().err.splitlines()
         ]
+
+
+def access_records(entries: Entries) -> Entries:
+    """Keep the access records among the logged entries."""
+    return [entry for entry in entries if "duration_ms" in entry]
+
+
+def access_record(entries: Entries) -> dict[str, Any]:
+    """Return the access record, which must be the only one logged."""
+    records = access_records(entries)
+    assert len(records) == 1
+    return records[0]
 
 
 @pytest.fixture(autouse=True)

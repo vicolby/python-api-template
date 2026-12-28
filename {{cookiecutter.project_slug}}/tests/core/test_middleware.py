@@ -8,7 +8,8 @@ import pytest
 from loguru import logger
 
 from app.core.config import get_settings
-from tests.core.probes import REQUEST_ID_HEADER, access_records, serve
+from tests.core.probes import REQUEST_ID_HEADER, serve
+from tests.logs import access_records
 
 if TYPE_CHECKING:
     from tests.logs import JsonLogs
@@ -23,6 +24,9 @@ UNSAFE_IDS = (
     b"",
 )
 HEALTH = "/health"
+PLAIN = "text/plain"
+HTML = "text/html"
+DEBUG_VARIABLE = "{{ cookiecutter.__env_prefix }}DEBUG"
 
 
 def test_a_request_id_is_generated_and_returned() -> None:
@@ -80,37 +84,39 @@ def test_the_request_id_ends_with_the_request(
     assert "request_id" not in json_logs()[0]
 
 
-@pytest.mark.parametrize(
-    ("debug", "accept", "content_type"),
-    [
-        (False, "text/plain", "text/plain"),
-        (False, "text/html", "text/plain"),
-        (True, "text/plain", "text/plain"),
-        (True, "text/html", "text/html"),
-    ],
-)
-def test_framework_renders_crashes(
-    debug: bool,
+@pytest.mark.parametrize("accept", [PLAIN, HTML])
+def test_a_crash_is_rendered_plainly(
     accept: str,
-    content_type: str,
+    json_logs: JsonLogs,
+) -> None:
+    """Without debug the framework answers a crash with plain text."""
+    response = serve().get("/boom", headers={"Accept": accept})
+
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert response.headers["content-type"].partition(";")[0] == PLAIN
+    assert REQUEST_ID_HEADER not in response.headers
+    assert response.text == "Internal Server Error"
+    assert access_records(json_logs())[0]["status"] == (
+        HTTPStatus.INTERNAL_SERVER_ERROR
+    )
+
+
+@pytest.mark.parametrize("accept", [PLAIN, HTML])
+def test_debug_renders_the_crash_traceback(
+    accept: str,
     monkeypatch: pytest.MonkeyPatch,
     json_logs: JsonLogs,
 ) -> None:
-    """The debug setting and Accept header control framework error output."""
-    monkeypatch.setenv("{{ cookiecutter.__env_prefix }}DEBUG", str(debug))
+    """With debug the framework renders the traceback in the accepted type."""
+    monkeypatch.setenv(DEBUG_VARIABLE, "true")
     get_settings.cache_clear()
 
     response = serve().get("/boom", headers={"Accept": accept})
 
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-    media_type = response.headers["content-type"].partition(";")[0]
-    assert media_type == content_type
+    assert response.headers["content-type"].partition(";")[0] == accept
     assert REQUEST_ID_HEADER not in response.headers
-    if debug:
-        assert "RuntimeError" in response.text
-        assert "kaboom" in response.text
-    else:
-        assert response.text == "Internal Server Error"
+    assert all(word in response.text for word in ("RuntimeError", "kaboom"))
     assert access_records(json_logs())[0]["status"] == (
         HTTPStatus.INTERNAL_SERVER_ERROR
     )

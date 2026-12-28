@@ -92,6 +92,7 @@ my-service/
 │   │   ├── test_middleware.py
 │   │   ├── test_routes.py
 │   │   ├── test_telemetry.py
+│   │   ├── test_telemetry_crashes.py
 │   │   └── traces.py  # traces a request in memory
 │   ├── db/
 │   │   ├── __init__.py

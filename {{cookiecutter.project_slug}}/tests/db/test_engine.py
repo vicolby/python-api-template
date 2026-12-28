@@ -14,6 +14,8 @@ from app.db.engine import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from sqlalchemy import Engine
 
 TABLES = text(
@@ -24,6 +26,14 @@ INVALID_INSERT = text("INSERT INTO note (id) VALUES (:value)")
 HIDDEN_PARAMETERS = "SQL parameters hidden due to hide_parameters=True"
 
 pytestmark = pytest.mark.docker
+
+
+@pytest.fixture
+def sync_engine(database_url: str) -> Iterator[Engine]:
+    """Build a synchronous engine on the test database, and dispose it."""
+    engine = create_db_engine(database_url)
+    yield engine
+    engine.dispose()
 
 
 def test_data_survives_new_engines(database_url: str) -> None:
@@ -75,16 +85,12 @@ async def test_disposing_builds_a_new_engine_next() -> None:
     await dispose_engine()
 
 
-def test_sync_errors_hide_bound_parameters(database_url: str) -> None:
+def test_sync_errors_hide_bound_parameters(sync_engine: Engine) -> None:
     """The synchronous engine omits parameter reprs from failed inserts."""
-    engine = create_db_engine(database_url)
-    try:
-        with engine.begin() as connection:
-            connection.execute(text("CREATE TABLE note (id INTEGER)"))
-            with pytest.raises(DBAPIError, match=HIDDEN_PARAMETERS):
-                connection.execute(INVALID_INSERT, {"value": "private-value"})
-    finally:
-        engine.dispose()
+    with sync_engine.begin() as connection:
+        connection.execute(text("CREATE TABLE note (id INTEGER)"))
+        with pytest.raises(DBAPIError, match=HIDDEN_PARAMETERS):
+            connection.execute(INVALID_INSERT, {"value": "private-value"})
 
 
 @pytest.mark.anyio

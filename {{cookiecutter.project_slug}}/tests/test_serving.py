@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 import httpx
 import uvicorn
 
-from tests.core.probes import REQUEST_ID_HEADER, access_records
+from tests.core.probes import REQUEST_ID_HEADER
+from tests.logs import access_records
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

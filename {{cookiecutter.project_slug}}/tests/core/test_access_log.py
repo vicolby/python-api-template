@@ -5,12 +5,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.core.probes import (
-    REQUEST_ID_HEADER,
-    access_record,
-    access_records,
-    serve,
-)
+from tests.core.probes import REQUEST_ID_HEADER, serve
+from tests.logs import access_record, access_records
 
 if TYPE_CHECKING:
     from tests.logs import JsonLogs
@@ -38,7 +34,7 @@ def test_an_unmatched_path_is_not_logged(json_logs: JsonLogs) -> None:
     record = access_record(json_logs())
 
     assert response.status_code == HTTPStatus.NOT_FOUND
-    assert record["status"] == HTTPStatus.NOT_FOUND
+    assert record["message"] == "GET - 404"
     assert record["route"] is None
     assert "secret-path" not in str(record)
 
@@ -71,13 +67,13 @@ def test_a_crash_is_answered_and_logged(json_logs: JsonLogs) -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "status"),
+    ("path", "expected"),
     [("/boom", HTTPStatus.INTERNAL_SERVER_ERROR), ("/stream", HTTPStatus.OK)],
 )
 def test_a_crash_traceback_names_the_request(
     json_logs: JsonLogs,
     path: str,
-    status: HTTPStatus,
+    expected: HTTPStatus,
 ) -> None:
     """The traceback is one record, with the request id and no variables."""
     serve().get(path, headers={REQUEST_ID_HEADER: CRASH_ID})
@@ -87,4 +83,4 @@ def test_a_crash_traceback_names_the_request(
 
     assert failure["request_id"] == CRASH_ID
     assert "RuntimeError: kaboom" in failure["exception"]
-    assert access_record(entries)["status"] == status
+    assert access_record(entries)["status"] == expected
