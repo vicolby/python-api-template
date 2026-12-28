@@ -41,7 +41,7 @@ app/
 ├── routes.py                # registers every router
 ├── hub.py                   # MessageHub: awaits each event's handlers
 ├── core/                    # shared: settings, logs, request ids and access log, traces, events, base schemas, problem details and their handlers, health routes
-├── db/                      # SQLAlchemy base, mixins, async engine and sessions
+├── db/                      # SQLAlchemy base, mixins, async engine, sessions and readiness probe
 ├── services/                # clients of external services
 │   └── rates.py             # the exchange-rates API client, on httpx
 └── modules/
@@ -144,7 +144,7 @@ The tests that read the logs ask for the `json_logs` fixture (`tests/logs.py`), 
 
 ## Database
 
-`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the async engine and `get_session`, a FastAPI dependency (`SessionDep`) giving each request its own `AsyncSession`. Pass that session to the repositories that need it, and commit in the code that owns the transaction: `OrderService` commits before it publishes. `create_db_engine` is the synchronous engine, for Alembic and the tests' setup code, and the application closes the connections when it shuts down. The pool and the timeouts of the async engine are described in [Health and shutdown](#health-and-shutdown). The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, and it defaults to the PostgreSQL that `docker-compose.yml` starts (driver `psycopg`). The database tests need no setup: they start their own PostgreSQL container (the fixtures are in `tests/postgres.py`), so Docker must be running, and the GitHub Actions runners have it. Each test gets a copy of a migrated database, and each module of such tests sets `pytestmark = pytest.mark.docker`. The async tests are marked `@pytest.mark.anyio`.
+`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the async engine and `get_session`, a FastAPI dependency (`SessionDep`) giving each request its own `AsyncSession`. `probe.py` holds the bounded database readiness query. Pass that session to the repositories that need it, and commit in the code that owns the transaction: `OrderService` commits before it publishes. `create_db_engine` is the synchronous engine, for Alembic and the tests' setup code, and the application closes the connections when it shuts down. The pool and the timeouts of the async engine are described in [Health and shutdown](#health-and-shutdown). The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, and it defaults to the PostgreSQL that `docker-compose.yml` starts (driver `psycopg`). The database tests need no setup: they start their own PostgreSQL container (the fixtures are in `tests/postgres.py`), so Docker must be running, and the GitHub Actions runners have it. Each test gets a copy of a migrated database, and each module of such tests sets `pytestmark = pytest.mark.docker`. The async tests are marked `@pytest.mark.anyio`.
 
 Alembic reads `Base.metadata` and the same URL. Define a model in a module's `orm.py` and import it from code the module's routes reach, so that importing `app.routes` registers it, then run `make migration m="add notes"`, review the new file in `alembic/versions/`, and `make migrate`. A test fails when the models differ from the migrations.
 

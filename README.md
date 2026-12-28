@@ -49,7 +49,8 @@ my-service/
 │   │   ├── __init__.py
 │   │   ├── base.py  # declarative base
 │   │   ├── engine.py  # async engine and the per-request session
-│   │   └── mixin.py  # shared columns, such as timestamps
+│   │   ├── mixin.py  # shared columns, such as timestamps
+│   │   └── probe.py  # bounded database readiness query
 │   ├── hub.py  # message hub: passes each event to its handlers
 │   ├── main.py  # create_app() and the ASGI app
 │   ├── modules/  # one package per business module
@@ -99,6 +100,7 @@ my-service/
 │   │   ├── test_middleware.py
 │   │   ├── test_routes.py
 │   │   ├── test_routes_database.py  # readiness follows a real database
+│   │   ├── test_routes_timeout.py  # readiness and shutdown when a database hangs
 │   │   ├── test_telemetry.py
 │   │   ├── test_telemetry_crashes.py
 │   │   ├── test_validation_problems.py

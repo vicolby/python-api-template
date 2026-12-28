@@ -1,11 +1,10 @@
 """The engines, and the session each request works with."""
 
-import asyncio
 import functools
 from typing import TYPE_CHECKING, Annotated, Final
 
 from fastapi import Depends
-from sqlalchemy import create_engine, make_url, text
+from sqlalchemy import create_engine, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -94,52 +93,6 @@ async def get_session() -> AsyncGenerator[AsyncSession]:
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 """The session, as a route parameter: ``session: SessionDep``."""
-
-
-class DatabaseProbe:
-    """Bound readiness without waiting for the driver's cancellation cleanup.
-
-    Only one probe can run at a time, including cleanup. A hung database
-    must not accumulate tasks or checked-out connections on each request.
-    """
-
-    def __init__(self) -> None:
-        """Start with no probe in flight."""
-        self._task: asyncio.Task[None] | None = None
-
-    async def check(self) -> None:
-        """Ask the database, or fail within the readiness timeout."""
-        task = self._task
-        if task is not None:
-            if task.cancelling() and not task.done():
-                raise TimeoutError
-            if task.done() and not task.cancelled():
-                task.exception()
-        if task is None or task.done():
-            task = asyncio.create_task(self._query())
-            self._task = task
-        try:
-            completed, _ = await asyncio.wait(
-                {task},
-                timeout=get_settings().ready_timeout,
-            )
-            if not completed or task.cancelled():
-                raise TimeoutError
-            task.result()
-        finally:
-            if not task.done() and not task.cancelling():
-                task.cancel()
-
-    async def close(self) -> None:
-        """Finish a pending probe before the pool is disposed."""
-        if self._task is not None:
-            self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
-
-    async def _query(self) -> None:
-        """Keep the session alive until the query and its cleanup finish."""
-        async with get_session_factory()() as session:
-            await session.execute(text("SELECT 1"))
 
 
 async def dispose_engine() -> None:
