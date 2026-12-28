@@ -70,7 +70,7 @@ my-service/
 │   │       ├── models.py  # order, status and the events it publishes
 │   │       ├── orm.py  # the orders table
 │   │       ├── repository.py  # orders table IO, given a session
-│   │       ├── routes.py  # HTTP: maps the Result to a response
+│   │       ├── routes.py  # the orders HTTP endpoints
 │   │       ├── schemas.py  # pydantic API schemas
 │   │       └── service.py  # thin shell: fetch, call the domain, act
 │   ├── routes.py  # registers every router
@@ -155,13 +155,13 @@ my-service/
 
 - **FastAPI on Python 3.14**, managed with [uv](https://docs.astral.sh/uv/), with `uv.lock` included. Every tool below supports this version.
 - **The module layout from [fastapi-best-practices#4](https://github.com/zhanymkanov/fastapi-best-practices/issues/4)**: `app/core/` for shared code, `app/db/` for the database, one package per business module in `app/modules/` (`routes.py`, `dependencies.py`, `schemas.py`, `handlers.py`, `models.py`, `domain.py`, `repository.py`, `service.py` or `services.py`, ...), `app/routes.py` registering every router, `app/hub.py` as the event hub, and `tests/` mirroring `app/`.
-- **[returns](https://github.com/dry-python/returns)** for failures as values: the pure rules of the `orders` module return `Result` (an unknown promo code, a status the state machine refuses), and its routes map each failure to an HTTP response.
+- **[returns](https://github.com/dry-python/returns)** for failures as values: the pure rules of the `orders` module return `Result` (an unknown promo code, a status the state machine refuses). See [Errors]({{cookiecutter.project_slug}}/README.md#errors) for HTTP handling.
 - **A worked example, `orders`**: an order of items priced in USD and shown in the customer's currency, with `POST /orders`, `GET /orders/{id}` and `PUT /orders/{id}/status`. Its `domain.py` computes the total, discount and tax and holds the status state machine; its `repository.py` keeps orders in PostgreSQL; its service converts the total with a client of an exchange-rates API in `app/services/`.
 - **Pure logic apart from IO**: independently testable domain functions with june boundary checks. The [generated README]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) explains module responsibilities, external-service clients and dependency wiring.
 - **A message hub** (`app/hub.py`) that awaits the asynchronous handlers in each module's `handlers.py` for every event a service publishes, so modules never import each other: `orders` publishes `OrderCreated` and `OrderStatusChanged`, and the small `notifications` module logs a message for each event. Handlers run sequentially in registry order, and their exceptions are logged without failing the publisher. Services are frozen, slotted dataclasses.
 - **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`. See the [generated README]({{cookiecutter.project_slug}}/README.md#logs-and-traces) for output formats, settings, request and trace correlation, access logging and exception handling.
 - **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine with a bounded pool and a statement timeout, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
-- **Production basics**: a multi-stage `Dockerfile` built with uv that runs as a non-root user and has a healthcheck, with a `.dockerignore`; `GET /health/live` and `GET /health/ready` (the database answers) as separate probes; a lifespan that closes the database pool and the clients on shutdown; and one error format, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`), where the domain's exceptions (not found, conflict, unknown promo code) and request validation errors become 404, 409 and 422 through handlers in `app/core/`, and an unexpected error is a generic 500. The [generated README]({{cookiecutter.project_slug}}/README.md#errors) describes them.
+- **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), and [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors). See the generated README for configuration and behavior.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
 - **[wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)** with every rule on and no ignores.

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The image of the service: `make image`, then `docker run --publish 8000:8000`.
+# The image of the service: see README.md, Container image, for usage.
 
 ARG PYTHON_VERSION=3.14
 ARG UV_VERSION=0.13.0

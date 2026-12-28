@@ -130,16 +130,16 @@ class DatabaseProbe:
             if not task.done() and not task.cancelling():
                 task.cancel()
 
-    async def _query(self) -> None:
-        """Keep the session alive until the query and its cleanup finish."""
-        async with get_session_factory()() as session:
-            await session.execute(text("SELECT 1"))
-
     async def close(self) -> None:
         """Finish a pending probe before the pool is disposed."""
         if self._task is not None:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
+
+    async def _query(self) -> None:
+        """Keep the session alive until the query and its cleanup finish."""
+        async with get_session_factory()() as session:
+            await session.execute(text("SELECT 1"))
 
 
 async def dispose_engine() -> None:

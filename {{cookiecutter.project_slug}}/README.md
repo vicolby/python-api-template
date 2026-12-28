@@ -2,7 +2,7 @@
 
 {{ cookiecutter.project_description }}
 
-A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: the pure rules in `domain.py` return `Result` from [returns](https://github.com/dry-python/returns), and IO stays in the repository, the service and the clients in `app/services/`. Modules never import each other: they talk through events on an asynchronous message hub, logs go through [loguru](https://github.com/Delgan/loguru) as text or JSON, with request and trace ids, traces through OpenTelemetry, the database is PostgreSQL, set up with SQLAlchemy and Alembic, every failed request is answered as an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem, and a `Dockerfile` builds the image the service runs in.
+A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: the pure rules in `domain.py` return `Result` from [returns](https://github.com/dry-python/returns), and IO stays in the repository, the service and the clients in `app/services/`. Modules never import each other: they talk through events on an asynchronous message hub, logs go through [loguru](https://github.com/Delgan/loguru) as text or JSON, with request and trace ids, traces through OpenTelemetry, the database is PostgreSQL, set up with SQLAlchemy and Alembic, API errors follow the [shared error handling](#errors), and a `Dockerfile` builds the image the service runs in.
 
 ## Start
 
@@ -46,7 +46,7 @@ app/
 │   └── rates.py             # the exchange-rates API client, on httpx
 └── modules/
     ├── orders/              # orders priced in USD, shown in the customer's currency
-    │   ├── routes.py        # HTTP: maps the service Result to responses
+    │   ├── routes.py        # the orders HTTP endpoints
     │   ├── dependencies.py  # FastAPI Depends objects: builds the service
     │   ├── schemas.py       # pydantic API schemas
     │   ├── models.py        # the order, its status and its events
@@ -98,7 +98,7 @@ Each module keeps the decisions apart from the IO, so the decisions can be teste
 | `service.py` | A thin dataclass shell: fetches data through IO, passes it to the domain, then persists or announces the result | Holds business rules; decides without the domain |
 | `dependencies.py` | The FastAPI `Depends` objects of the module's routes, such as `OrderServiceDep` | Sits in `routes.py` |
 
-A rule that needs the time takes it as an argument, such as `now: datetime`: the service reads the clock and the domain function compares. `OrderService.create` shows the shape: it calls `domain.price(...)`, asks the rates client for the rate, stores the order through the repository and publishes an event once the transaction is committed. A module that stores nothing needs no `repository.py`. A failure the domain returns (an unknown promo code) is a `Result` value; a failure of IO (the rates API is down) is an exception, which the route maps to HTTP.
+A rule that needs the time takes it as an argument, such as `now: datetime`: the service reads the clock and the domain function compares. `OrderService.create` shows the shape: it calls `domain.price(...)`, asks the rates client for the rate, stores the order through the repository and publishes an event once the transaction is committed. A module that stores nothing needs no `repository.py`. A failure the domain returns (an unknown promo code) is a `Result` value; a failure of IO (the rates API is down) is an exception. See [Errors](#errors) for HTTP handling.
 
 Clients of external services, such as a mailer or an object store, do not live in modules, and a module has no `clients.py`: each client is a file in the root `app/services/`, and a module's service receives the client it needs. `app/services/rates.py` is the example: `ExchangeRates`, on [httpx](https://www.python-httpx.org/), asks the Frankfurter API for the price of one dollar in a currency and raises `UnknownCurrencyError` or `RatesUnavailableError`. Its tests build it on `httpx.MockTransport`, so no test reaches the network. Configure the base URL and timeout with `{{ cookiecutter.__env_prefix }}RATES_URL` and `{{ cookiecutter.__env_prefix }}RATES_TIMEOUT`. `LAYOUT01` allows `app/services/`, `LAYOUT02` rejects a `clients.py` in a module, `LAYER13` keeps `app/services/` from importing modules, and `DOMAIN01` keeps `domain.py` from importing it.
 
@@ -150,7 +150,7 @@ Alembic reads `Base.metadata` and the same URL. Define a model in a module's `or
 
 ## Errors
 
-Every failed request is answered as `application/problem+json`, the problem details of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), by the handlers in `app/core/exception_handlers.py`, so no module invents an error shape:
+With `{{ cookiecutter.__env_prefix }}DEBUG=false` (the default), the handlers in `app/core/exception_handlers.py` answer failures as `application/problem+json`, the problem details of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), so no module invents an error shape. See [Logs and traces](#logs-and-traces) for debug tracebacks and failures after a streaming response has started.
 
 ```json
 {"type": "about:blank", "title": "Conflict", "status": 409, "detail": "An order cannot go from shipped to new"}
@@ -191,11 +191,11 @@ The connections to PostgreSQL are bounded, so that a slow or absent database fai
 | `{{ cookiecutter.__env_prefix }}DATABASE_CONNECT_TIMEOUT` | 5 | seconds to open a connection |
 | `{{ cookiecutter.__env_prefix }}DATABASE_STATEMENT_TIMEOUT` | 30 | seconds PostgreSQL lets a statement run before it cancels it, added to any `options` of the URL, such as a `search_path` |
 
-Connections are also checked before use (`pool_pre_ping`). The limits belong to the engine of the service: the synchronous engine of Alembic and the tests' setup code has no statement timeout, so that a slow migration is not cancelled. Keep the total of `POOL_SIZE` and `MAX_OVERFLOW`, times the number of processes, under the server's `max_connections`.
+Connections are also checked before use (`pool_pre_ping`). The limits belong to the engine of the service: the synchronous engine of Alembic and the tests' setup code does not add a statement timeout, so that a slow migration is not cancelled by the service's limit. Keep the total of `POOL_SIZE` and `MAX_OVERFLOW`, times the number of processes, under the server's `max_connections`.
 
 ## Container image
 
-`make image` builds the `Dockerfile` into an image named after the project. Its build has two stages: the first installs the locked dependencies without the dev group (`uv sync --locked`, cached by layer, so only a change of `uv.lock` or `pyproject.toml` reinstalls them), and the second copies the virtualenv, `app/` and `alembic/` onto a clean `python:3.14-slim` image. The service runs as the unprivileged user `app` (uid 10001), which owns nothing in `/app`. `.dockerignore` keeps `.git`, `.venv`, `.env`, the tests and the tool caches out of the build context.
+`make image` builds the `Dockerfile` into an image named after the project. Its build copies uv from a dedicated stage, installs the locked dependencies without the dev group in a builder stage (`uv sync --locked`, cached by layer, so only a change of `uv.lock` or `pyproject.toml` reinstalls them), then copies the virtualenv, `app/`, `alembic/` and `alembic.ini` onto a clean `python:3.14-slim-trixie` runtime image. The service runs as the unprivileged user `app` (uid 10001), which owns nothing in `/app`. `.dockerignore` keeps `.git`, `.venv`, `.env`, the tests and the tool caches out of the build context.
 
 ```sh
 make image
