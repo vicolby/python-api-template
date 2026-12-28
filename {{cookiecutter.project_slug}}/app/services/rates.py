@@ -8,12 +8,13 @@ rate stays in the module's ``domain.py``.
 import dataclasses
 import functools
 from decimal import Decimal
-from typing import Annotated, final
+from typing import Annotated, final, override
 
 import httpx
 import pydantic
 
 from app.core.config import get_settings
+from app.core.exceptions import BadGatewayError, UnprocessableError
 
 BASE_CURRENCY = "USD"
 LATEST_PATH = "/v1/latest"
@@ -23,12 +24,24 @@ class RatesError(Exception):
     """The base of every failure to get a rate."""
 
 
-class UnknownCurrencyError(RatesError):
+class UnknownCurrencyError(RatesError, UnprocessableError):
     """The API does not quote the currency."""
 
+    @property
+    @override
+    def detail(self) -> str:
+        """Name the currency the caller sent."""
+        return f"Unknown currency: {self}"
 
-class RatesUnavailableError(RatesError):
+
+class RatesUnavailableError(RatesError, BadGatewayError):
     """The API did not answer with a usable rate."""
+
+    @property
+    @override
+    def detail(self) -> str:
+        """Say nothing of why: the message may name the API's address."""
+        return "Exchange rates are unavailable"
 
 
 class _LatestRates(pydantic.BaseModel):

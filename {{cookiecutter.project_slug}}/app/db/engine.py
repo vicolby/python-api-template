@@ -1,7 +1,7 @@
 """The engines, and the session each request works with."""
 
 import functools
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Final
 
 from fastapi import Depends
 from sqlalchemy import create_engine
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
     from sqlalchemy import Engine
 
+MILLISECONDS: Final = 1000
+
 
 def create_db_engine(url: str) -> Engine:
     """Build a synchronous engine, for Alembic and for tests' setup code."""
@@ -26,8 +28,29 @@ def create_db_engine(url: str) -> Engine:
 
 
 def create_async_db_engine(url: str) -> AsyncEngine:
-    """Build the engine the service works with, checking connections on use."""
-    return create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
+    """Build the engine the service works with, from the pool settings.
+
+    Connections are checked on use and replaced when old. A connection that
+    cannot be opened fails after a few seconds, and PostgreSQL cancels any
+    statement that runs longer than the statement timeout.
+    """
+    settings = get_settings()
+    statement_timeout = round(
+        settings.database_statement_timeout * MILLISECONDS
+    )
+    return create_async_engine(
+        url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        pool_size=settings.database_pool_size,
+        max_overflow=settings.database_max_overflow,
+        pool_timeout=settings.database_pool_timeout,
+        pool_recycle=settings.database_pool_recycle,
+        connect_args={
+            "connect_timeout": settings.database_connect_timeout,
+            "options": f"-c statement_timeout={statement_timeout}",
+        },
+    )
 
 
 @functools.cache

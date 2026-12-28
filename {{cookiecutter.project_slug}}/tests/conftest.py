@@ -9,6 +9,7 @@ from loguru import logger
 from app.core.config import get_settings
 from app.db.engine import get_engine, get_session_factory
 from app.main import create_app
+from tests.ports import free_port
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -78,3 +79,10 @@ def migrated_database(
     the database asks for the app after this fixture.
     """
     yield from point_settings_at(monkeypatch, migrated_database_url)
+
+
+@pytest.fixture
+def unreachable_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """Point the settings at a PostgreSQL that is down: a port nothing uses."""
+    url = f"postgresql+psycopg://postgres:postgres@127.0.0.1:{free_port()}/db"
+    yield from point_settings_at(monkeypatch, url)

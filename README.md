@@ -11,15 +11,17 @@ You get this project (tested against a real generation in CI):
 <!-- generated-tree:start -->
 ```text
 my-service/
+├── .dockerignore  # keeps .git, .venv, .env and tests out of the image build
 ├── .flake8  # wemake-python-styleguide: every rule on
 ├── .github/
 │   └── workflows/
-│       └── ci.yml  # lint, typecheck, test; june on pull requests
+│       └── ci.yml  # lint, typecheck, test, image build; june on pull requests
 ├── .gitignore
 ├── .june/
 │   └── rules/  # june structure, layering, module and cycle rules, with examples
 ├── .pre-commit-config.yaml  # ruff, wemake, mypy and june on commit
 ├── .python-version
+├── Dockerfile  # multi-stage build with uv, non-root user, healthcheck
 ├── Makefile  # make check: lint, typecheck, test, june verify
 ├── README.md
 ├── alembic/  # database migrations
@@ -35,10 +37,14 @@ my-service/
 │   │   ├── __init__.py
 │   │   ├── config.py  # settings from the environment
 │   │   ├── events.py  # the base of every event, and how to publish one
+│   │   ├── exception_handlers.py  # answers every failure as a problem
+│   │   ├── exceptions.py  # failures with an HTTP status: not found, conflict, ...
 │   │   ├── logs.py  # loguru setup: text or JSON, request and trace ids
 │   │   ├── middleware.py  # request ids and the access log
-│   │   ├── routes.py  # health check
-│   │   ├── schemas.py  # base pydantic schema
+│   │   ├── openapi.py  # the app class: handlers for problems, documented as such
+│   │   ├── problems.py  # problem details responses, RFC 9457
+│   │   ├── routes.py  # liveness and readiness
+│   │   ├── schemas.py  # base pydantic schema, problem details
 │   │   └── telemetry.py  # OpenTelemetry tracing, exported over OTLP
 │   ├── db/  # SQLAlchemy setup
 │   │   ├── __init__.py
@@ -81,18 +87,23 @@ my-service/
 │   │   ├── __init__.py
 │   │   ├── conftest.py
 │   │   ├── probes.py  # the app with routes that log and fail
+│   │   ├── problem_routes.py  # routes that fail as the modules do
 │   │   ├── test_access_log.py
 │   │   ├── test_config.py
 │   │   ├── test_events.py
+│   │   ├── test_exception_handlers.py
 │   │   ├── test_logs.py
 │   │   ├── test_logs_context.py
 │   │   ├── test_logs_delivery.py
 │   │   ├── test_logs_json.py
 │   │   ├── test_logs_text.py
 │   │   ├── test_middleware.py
+│   │   ├── test_openapi.py
 │   │   ├── test_routes.py
+│   │   ├── test_routes_database.py  # readiness follows a real database
 │   │   ├── test_telemetry.py
 │   │   ├── test_telemetry_crashes.py
+│   │   ├── test_validation_problems.py
 │   │   └── traces.py  # traces a request in memory
 │   ├── db/
 │   │   ├── __init__.py
@@ -100,7 +111,9 @@ my-service/
 │   │   ├── test_engine.py
 │   │   ├── test_logs.py
 │   │   ├── test_migrations.py
-│   │   └── test_mixin.py
+│   │   ├── test_mixin.py
+│   │   ├── test_pool.py
+│   │   └── test_timeouts.py
 │   ├── logs.py  # the app's JSON logs, for tests: a pytest plugin
 │   ├── modules/
 │   │   ├── __init__.py
@@ -124,11 +137,15 @@ my-service/
 │   │       ├── test_routes_status.py
 │   │       ├── test_service_create.py
 │   │       └── test_service_status.py
+│   ├── ports.py  # a port nothing listens on
 │   ├── postgres.py  # a real PostgreSQL for the tests, with testcontainers
+│   ├── problems.py  # the problem a failed request answers, for the tests
 │   ├── services/
 │   │   ├── __init__.py
-│   │   └── test_rates.py
+│   │   ├── test_rates.py
+│   │   └── test_rates_problems.py
 │   ├── test_hub.py
+│   ├── test_lifespan.py  # a stopped app leaves no connection open
 │   ├── test_main.py
 │   ├── test_serving.py  # the app on a real uvicorn: one access line
 │   └── test_shutdown.py  # a stopped uvicorn keeps its last logs
@@ -145,13 +162,14 @@ my-service/
 - **Pure logic apart from IO**: independently testable domain functions with june boundary checks. The [generated README]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) explains module responsibilities, external-service clients and dependency wiring.
 - **A message hub** (`app/hub.py`) that awaits the asynchronous handlers in each module's `handlers.py` for every event a service publishes, so modules never import each other: `orders` publishes `OrderCreated` and `OrderStatusChanged`, and the small `notifications` module logs a message for each event. Handlers run sequentially in registry order, and their exceptions are logged without failing the publisher. Services are frozen, slotted dataclasses.
 - **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`. See the [generated README]({{cookiecutter.project_slug}}/README.md#logs-and-traces) for output formats, settings, request and trace correlation, access logging and exception handling.
-- **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
+- **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine with a bounded pool and a statement timeout, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
+- **Production basics**: a multi-stage `Dockerfile` built with uv that runs as a non-root user and has a healthcheck, with a `.dockerignore`; `GET /health/live` and `GET /health/ready` (the database answers) as separate probes; a lifespan that closes the database pool and the clients on shutdown; and one error format, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`), where the domain's exceptions (not found, conflict, unknown promo code) and request validation errors become 404, 409 and 422 through handlers in `app/core/`, and an unexpected error is a generic 500. The [generated README]({{cookiecutter.project_slug}}/README.md#errors) describes them.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
 - **[wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)** with every rule on and no ignores.
 - **pytest** with strict markers, plus [hypothesis](https://hypothesis.readthedocs.io/) for property tests; branch coverage is available through `make coverage`, and [mutmut](https://github.com/boxed/mutmut) mutation testing of the pure functions in `domain.py` through `make mutate`.
 - **[june](https://github.com/vicolby/june)** rules that enforce the layout, the import layers, the isolation of modules and the purity of `domain.py`; beyond that they hold no code-style rules.
-- pre-commit hooks for lint, typecheck and june, plus a GitHub Actions workflow for these checks and tests.
+- pre-commit hooks for lint, typecheck and june, plus a GitHub Actions workflow for these checks, the tests and the image build.
 
 ## Run the checks
 
@@ -166,4 +184,4 @@ Follow the [generated README]({{cookiecutter.project_slug}}/README.md#start) for
 | `project_description` | `A FastAPI service.` |
 | `author_name`, `author_email` | placeholders |
 
-This repository's CI generates a Python 3.14 project, runs every check on it, and runs june over the whole generated tree. Generation regressions exercise metadata escaping and the generated application through its HTTP interface.
+This repository's CI generates a Python 3.14 project, runs every check on it, builds its image and probes the running container (healthcheck, non-root user, readiness without a database, graceful stop), and runs june over the whole generated tree. Generation regressions exercise metadata escaping and the generated application through its HTTP interface.

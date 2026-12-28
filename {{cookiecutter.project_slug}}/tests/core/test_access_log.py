@@ -61,7 +61,7 @@ def test_a_crash_is_answered_and_logged(json_logs: JsonLogs) -> None:
 
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
     assert REQUEST_ID_HEADER not in response.headers
-    assert response.text == "Internal Server Error"
+    assert response.json()["title"] == "Internal Server Error"
     assert record["status"] == HTTPStatus.INTERNAL_SERVER_ERROR
     assert record["request_id"] == CRASH_ID
 

@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from app.services.rates import ExchangeRates, get_exchange_rates
+from tests.problems import PROBLEM, problem
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -33,7 +34,11 @@ def test_unknown_promo_code_answers_unprocessable(
     response = shop.post(promo_code=code)
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
-    assert response.json() == {"detail": f"Unknown promo code: {code}"}
+    assert response.headers["content-type"] == PROBLEM
+    assert response.json() == problem(
+        HTTPStatus.UNPROCESSABLE_CONTENT,
+        f"Unknown promo code: {code}",
+    )
 
 
 def test_unknown_currency_answers_unprocessable(shop: Shop) -> None:
@@ -41,7 +46,10 @@ def test_unknown_currency_answers_unprocessable(shop: Shop) -> None:
     response = shop.post(customer_currency="XXX")
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
-    assert response.json() == {"detail": "Unknown currency: XXX"}
+    assert response.json() == problem(
+        HTTPStatus.UNPROCESSABLE_CONTENT,
+        "Unknown currency: XXX",
+    )
 
 
 def test_unavailable_rates_answer_bad_gateway(
@@ -61,7 +69,10 @@ def test_unavailable_rates_answer_bad_gateway(
     response = shop.post()
 
     assert response.status_code == HTTPStatus.BAD_GATEWAY
-    assert response.json() == {"detail": "Exchange rates are unavailable"}
+    assert response.json() == problem(
+        HTTPStatus.BAD_GATEWAY,
+        "Exchange rates are unavailable",
+    )
 
 
 @pytest.mark.parametrize(
@@ -88,6 +99,11 @@ def test_invalid_order_answers_unprocessable(
     response = shop.post(**changes)
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    assert response.headers["content-type"] == PROBLEM
+    body = response.json()
+    assert body["title"] == "Unprocessable Content"
+    assert body["detail"] == "The request is not valid."
+    assert body["errors"]
 
 
 def test_missing_fields_answer_unprocessable(api: TestClient) -> None:
@@ -99,4 +115,9 @@ def test_missing_fields_answer_unprocessable(api: TestClient) -> None:
 
 def test_malformed_order_id_answers_unprocessable(shop: Shop) -> None:
     """An id that is no UUID fails validation before any lookup."""
-    assert shop.read("1").status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    response = shop.read("1")
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    assert [found["loc"] for found in response.json()["errors"]] == [
+        ["path", "order_id"],
+    ]

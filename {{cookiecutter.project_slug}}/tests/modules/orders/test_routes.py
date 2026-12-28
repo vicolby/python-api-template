@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.services.rates import ExchangeRates, get_exchange_rates
+from tests.problems import PROBLEM, problem
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -86,4 +87,8 @@ def test_unknown_order_answers_not_found(shop: Shop) -> None:
     response = shop.read(str(missing))
 
     assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json() == {"detail": f"No order {missing}"}
+    assert response.headers["content-type"] == PROBLEM
+    assert response.json() == problem(
+        HTTPStatus.NOT_FOUND,
+        f"No order {missing}",
+    )

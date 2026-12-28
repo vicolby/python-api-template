@@ -42,12 +42,12 @@ def test_enabled_telemetry_traces_requests() -> None:
     assert provider is not None
 
     with TestClient(application) as client:
-        assert client.get("/health").status_code == HTTPStatus.OK
+        assert client.get("/health/live").status_code == HTTPStatus.OK
     provider.force_flush()
     FastAPIInstrumentor.uninstrument_app(application)
 
     spans = exporter.get_finished_spans()
-    assert any(span.name == "GET /health" for span in spans)
+    assert any(span.name == "GET /health/live" for span in spans)
     assert {span.resource.attributes["service.name"] for span in spans} == {
         "traced",
     }
@@ -84,7 +84,7 @@ def test_untraced_records_have_no_trace_ids(
 ) -> None:
     """With telemetry off there is no span, so no ids are made up."""
     with TestClient(create_app()) as client:
-        client.get("/health")
+        client.get("/health/live")
 
     entries = json_logs()
 
