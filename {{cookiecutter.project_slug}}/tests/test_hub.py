@@ -27,9 +27,12 @@ class Subscriber:
 
     received: list[Event] = dataclasses.field(default_factory=list)
     error: Exception | None = None
+    previous: list[Event] = dataclasses.field(default_factory=list)
+    seen_before: list[Event] = dataclasses.field(default_factory=list)
 
     async def __call__(self, event: Event) -> None:
         """Give the event loop a turn, as real IO does, and react."""
+        self.seen_before.extend(self.previous)
         await checkpoint()
         if self.error is not None:
             raise self.error
@@ -51,7 +54,8 @@ async def test_publish_awaits_every_handler(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The publisher continues once all handlers have finished their IO."""
-    first, second = Subscriber(), Subscriber()
+    first = Subscriber()
+    second = Subscriber(previous=first.received)
     ping = Ping()
     monkeypatch.setattr(MessageHub, "handlers", {Ping: (first, second)})
 
@@ -59,18 +63,29 @@ async def test_publish_awaits_every_handler(
 
     assert first.received == [ping]
     assert second.received == [ping]
+    assert second.seen_before == [ping]
 
 
 @pytest.mark.anyio
-async def test_a_failing_handler_reaches_the_publisher(
+async def test_failure_is_logged_and_delivery_continues(
     monkeypatch: pytest.MonkeyPatch,
+    log_messages: list[str],
 ) -> None:
-    """The hub hides no failure: it comes out of ``publish``."""
+    """A subscriber failure neither reaches the publisher nor skips others."""
     failing = Subscriber(error=RuntimeError("handler failed"))
-    monkeypatch.setattr(MessageHub, "handlers", {Ping: (failing,)})
+    later = Subscriber()
+    ping = Ping()
+    monkeypatch.setattr(MessageHub, "handlers", {Ping: (failing, later)})
 
-    with pytest.RaisesGroup(pytest.RaisesExc(RuntimeError, match="failed")):
-        await MessageHub.publish(Ping())
+    await MessageHub.publish(ping)
+
+    assert later.received == [ping]
+    assert any(
+        "Subscriber" in message
+        and "Ping" in message
+        and "handler failed" in message
+        for message in log_messages
+    )
 
 
 @pytest.mark.anyio

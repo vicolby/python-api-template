@@ -9,7 +9,7 @@ from http import HTTPStatus
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 
-import httpx2
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -19,6 +19,7 @@ from app.services.rates import ExchangeRates, get_exchange_rates
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    import httpx2
     from fastapi import FastAPI
 
 RATES: Final = MappingProxyType({"EUR": 0.9, "JPY": 150.0})
@@ -27,12 +28,12 @@ ORDERS: Final = "/orders"
 ID: Final = "id"
 
 
-def answer_rates(request: httpx2.Request) -> httpx2.Response:
+def answer_rates(request: httpx.Request) -> httpx.Response:
     """Answer like the rates API does, for the currencies of ``RATES``."""
     symbol = request.url.params["symbols"]
     if symbol not in RATES:
-        return httpx2.Response(HTTPStatus.NOT_FOUND, json={"message": "no"})
-    return httpx2.Response(
+        return httpx.Response(HTTPStatus.NOT_FOUND, json={"message": "no"})
+    return httpx.Response(
         HTTPStatus.OK,
         json={"base": "USD", "rates": {symbol: RATES[symbol]}},
     )
@@ -42,8 +43,8 @@ def answer_rates(request: httpx2.Request) -> httpx2.Response:
 def stub_rates() -> ExchangeRates:
     """Give a rates client whose transport answers from ``RATES``."""
     return ExchangeRates(
-        httpx2.AsyncClient(
-            transport=httpx2.MockTransport(answer_rates),
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(answer_rates),
             base_url="https://rates.test",
         ),
     )
@@ -100,15 +101,6 @@ class Shop:
             f"{ORDERS}/{order_id}/status",
             json={"status": status},
         )
-
-    def messages(self, order_id: str) -> list[str]:
-        """Read what the customer of the order was told."""
-        response = self.api.get(
-            "/notifications",
-            params={"order_id": order_id},
-        )
-        assert response.status_code == HTTPStatus.OK
-        return [entry["message"] for entry in response.json()]
 
 
 @pytest.fixture

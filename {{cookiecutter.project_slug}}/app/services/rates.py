@@ -10,7 +10,7 @@ import functools
 from decimal import Decimal
 from typing import Annotated, final
 
-import httpx2
+import httpx
 import pydantic
 
 from app.core.config import get_settings
@@ -46,7 +46,7 @@ class _LatestRates(pydantic.BaseModel):
 class ExchangeRates:
     """Quotes the price of one US dollar in other currencies."""
 
-    client: httpx2.AsyncClient
+    client: httpx.AsyncClient
 
     async def usd_to(self, currency: str) -> Decimal:
         """Return how many units of the currency one US dollar buys.
@@ -55,28 +55,27 @@ class ExchangeRates:
             UnknownCurrencyError: the API does not quote the currency.
             RatesUnavailableError: the API failed, or answered nonsense.
         """
-        code = currency.upper()
-        if code == BASE_CURRENCY:
+        if currency == BASE_CURRENCY:
             return Decimal(1)
         try:
             response = await self.client.get(
                 LATEST_PATH,
-                params={"base": BASE_CURRENCY, "symbols": code},
+                params={"base": BASE_CURRENCY, "symbols": currency},
             )
-        except httpx2.HTTPError as error:
+        except httpx.HTTPError as error:
             raise RatesUnavailableError(str(error)) from error
-        if response.status_code == httpx2.codes.NOT_FOUND:
-            raise UnknownCurrencyError(code)
+        if response.status_code == httpx.codes.NOT_FOUND:
+            raise UnknownCurrencyError(currency)
         try:
-            return self._rate_in(code, response)
-        except (httpx2.HTTPError, pydantic.ValidationError, KeyError) as error:
+            return self._rate_in(currency, response)
+        except (httpx.HTTPError, pydantic.ValidationError, KeyError) as error:
             raise RatesUnavailableError(str(error)) from error
 
     async def aclose(self) -> None:
         """Close the connections of the client."""
         await self.client.aclose()
 
-    def _rate_in(self, code: str, response: httpx2.Response) -> Decimal:
+    def _rate_in(self, code: str, response: httpx.Response) -> Decimal:
         """Read the rate of the currency from the API's answer, or raise."""
         response.raise_for_status()
         return _LatestRates.model_validate_json(response.content).rates[code]
@@ -87,7 +86,7 @@ def get_exchange_rates() -> ExchangeRates:
     """Return the client of the configured API, built once."""
     settings = get_settings()
     return ExchangeRates(
-        httpx2.AsyncClient(
+        httpx.AsyncClient(
             base_url=settings.rates_url,
             timeout=settings.rates_timeout,
         ),

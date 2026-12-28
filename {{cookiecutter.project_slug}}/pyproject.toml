@@ -8,7 +8,7 @@ requires-python = ">=3.14"
 dependencies = [
   "alembic>=1.20.1",
   "fastapi>=0.168.5",
-  "httpx2>=2.18.2",
+  "httpx>=0.28.1",
   "loguru>=0.8.0",
   "opentelemetry-exporter-otlp-proto-http>=1.46.2",
   "opentelemetry-instrumentation-fastapi>=0.67b2",
@@ -23,6 +23,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  "httpx2>=2.18.2",
   "hypothesis>=6.179.0",
   "mutmut>=3.10.0",
   "mypy>=2.5.0",
@@ -47,6 +48,7 @@ line-length = 80
 extend-exclude = ["alembic/versions", "mutants"]
 
 [tool.ruff.lint]
+logger-objects = ["loguru.logger"]
 select = ["ALL"]
 ignore = [
   "COM812", # conflicts with `ruff format`, which owns trailing commas

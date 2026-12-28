@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 SKU_LENGTH: Final = 64
 PROMO_LENGTH: Final = 32
 
-Currency = Annotated[str, Field(pattern=r"^[A-Za-z]{3}$")]
+Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 """A three-letter ISO 4217 currency code."""
 
 

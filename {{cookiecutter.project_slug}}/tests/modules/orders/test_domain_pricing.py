@@ -40,9 +40,6 @@ def test_subtotal_adds_price_times_quantity(
     ("code", "expected"),
     [
         ("WELCOME10", Decimal("10.00")),
-        ("welcome10", Decimal("10.00")),
-        ("  Welcome10 ", Decimal("10.00")),
-        ("SPRING25", Decimal("25.00")),
         (None, Decimal(0)),
     ],
 )
@@ -50,16 +47,17 @@ def test_promo_code_takes_its_percent_off(
     code: str | None,
     expected: Decimal,
 ) -> None:
-    """A code is matched without regard to case or spaces, and none is free."""
+    """The canonical code takes ten percent off; no code takes nothing off."""
     assert discount(HUNDRED, code).unwrap() == expected
 
 
-def test_unknown_promo_code_is_a_failure_value() -> None:
+@pytest.mark.parametrize("code", ["FREE", "welcome10", " WELCOME10 "])
+def test_unknown_promo_code_is_a_failure_value(code: str) -> None:
     """A code the shop does not give fails, naming it."""
-    error = discount(HUNDRED, "FREE").failure()
+    error = discount(HUNDRED, code).failure()
 
     assert isinstance(error, UnknownPromoCodeError)
-    assert str(error) == "Unknown promo code: FREE"
+    assert str(error) == f"Unknown promo code: {code}"
 
 
 def test_discount_rounds_halves_up() -> None:

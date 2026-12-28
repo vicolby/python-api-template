@@ -13,14 +13,13 @@ importing this module, because the hub imports the handlers of every module:
 a service that imported it back would form an import cycle.
 
 Handlers are coroutine functions, so a handler can do IO without blocking
-the event loop. The hub starts them together and awaits them all, in the
-request that published the event: a handler must not depend on another one
-having run. A handler that fails cancels the others, and the failure reaches
-the publisher inside an ``ExceptionGroup``. This template has no task queue,
-so there is no delivery outside the request.
+the event loop. The hub awaits them one after another in registry order,
+in the request that published the event. A handler's exception is logged
+with the handler and event, and later handlers still run without failing
+the publisher. This template has no task queue, so there is no delivery
+outside the request.
 """
 
-import asyncio
 from collections.abc import Callable, Coroutine, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, final
 
@@ -30,6 +29,8 @@ from app.modules.notifications import handlers as notifications_handlers
 from app.modules.orders.models import OrderCreated, OrderStatusChanged
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from app.core.events import Event
 
 type EventHandler = Callable[[Any], Coroutine[Any, Any, None]]
@@ -37,6 +38,24 @@ type EventHandler = Callable[[Any], Coroutine[Any, Any, None]]
 
 type Registry = Mapping[type[Event], Sequence[EventHandler]]
 """The handlers of each event type."""
+
+
+async def _dispatch(
+    event: Event, event_handlers: Iterator[EventHandler]
+) -> None:
+    """Await each handler, logging failures before continuing."""
+    event_handler = next(event_handlers, None)
+    if event_handler is None:
+        return
+    try:
+        await event_handler(event)
+    except Exception:
+        logger.exception(
+            "Handler {handler} failed for event {event}",
+            handler=event_handler,
+            event=type(event).__name__,
+        )
+    await _dispatch(event, event_handlers)
 
 
 @final
@@ -59,6 +78,4 @@ class MessageHub:
                 "No handlers for event: {name}",
                 name=type(event).__name__,
             )
-        async with asyncio.TaskGroup() as deliveries:
-            for event_handler in event_handlers:
-                deliveries.create_task(event_handler(event))
+        await _dispatch(event, iter(event_handlers))

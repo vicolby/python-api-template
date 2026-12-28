@@ -1,4 +1,4 @@
-"""A notification, and what its handlers need to know of an event.
+"""What the notification handlers need to know of an event.
 
 This module never imports the module that publishes an event. A handler
 types the event it receives with a protocol that lists only the fields it
@@ -6,22 +6,11 @@ reads, so the event class itself, ``OrderCreated`` in ``app/hub.py``, stays
 the business of the publisher and the hub.
 """
 
-import dataclasses
-from typing import TYPE_CHECKING, Protocol, final
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     import uuid
     from decimal import Decimal
-
-
-@final
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Notification:
-    """A message for the customer of an order."""
-
-    id: uuid.UUID
-    order_id: uuid.UUID
-    message: str
 
 
 class OrderCreatedFields(Protocol):

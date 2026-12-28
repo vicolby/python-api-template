@@ -32,7 +32,6 @@ type Moves = Mapping[Status, frozenset[Status]]
 PROMO_DISCOUNTS: Final[Shares] = MappingProxyType(
     {
         "WELCOME10": Decimal("0.10"),
-        "SPRING25": Decimal("0.25"),
     }
 )
 """The share of the subtotal each promo code takes off."""
@@ -70,7 +69,7 @@ def discount(
     """Return what the promo code takes off the amount, none without a code."""
     if promo_code is None:
         return Success(round_to_cents(Decimal(0)))
-    share = PROMO_DISCOUNTS.get(promo_code.strip().upper())
+    share = PROMO_DISCOUNTS.get(promo_code)
     if share is None:
         return Failure(
             UnknownPromoCodeError(f"Unknown promo code: {promo_code}")

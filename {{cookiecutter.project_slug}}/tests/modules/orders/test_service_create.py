@@ -24,7 +24,7 @@ async def test_create_prices_converts_and_stores(shell: Shell) -> None:
     order = (
         await shell.service.create(
             lines=LINES,
-            customer_currency="eur",
+            customer_currency=EURO,
             promo_code="WELCOME10",
         )
     ).unwrap()
@@ -40,7 +40,7 @@ async def test_a_created_order_is_new_and_stored(shell: Shell) -> None:
     order = (
         await shell.service.create(
             lines=LINES,
-            customer_currency="eur",
+            customer_currency=EURO,
             promo_code=None,
         )
     ).unwrap()

@@ -27,10 +27,19 @@ valid:
   - files: # tests may import any module
       tests/modules/orders/test_service.py: "from app.modules.notifications.models import Notification"
       app/modules/notifications/models.py: ""
-  - files: # the package itself exports nothing, so importing it couples nothing
+invalid:
+  - files:
       app/modules/orders/service.py: "from app.modules import notifications"
       app/modules/notifications/__init__.py: ""
-invalid:
+    reports: [app/modules/orders/service.py:1]
+  - files:
+      app/modules/orders/__init__.py: "import app.modules.notifications"
+      app/modules/notifications/__init__.py: ""
+    reports: [app/modules/orders/__init__.py:1]
+  - files:
+      app/modules/notifications/handlers.py: "from ..orders import *"
+      app/modules/orders/__init__.py: ""
+    reports: [app/modules/notifications/handlers.py:1]
   - files:
       app/modules/orders/service.py: "from app.modules.notifications import service"
       app/modules/notifications/service.py: ""

@@ -5,7 +5,7 @@ from decimal import Decimal
 from http import HTTPStatus
 from typing import Final, Self
 
-import httpx2
+import httpx
 import pytest
 
 from app.services.rates import (
@@ -25,10 +25,10 @@ QUOTE: Final = 0.93502
 class Api:
     """The rates API: answers every request alike, and remembers them."""
 
-    answer: httpx2.Response | Exception
-    seen: list[httpx2.Request] = dataclasses.field(default_factory=list)
+    answer: httpx.Response | Exception
+    seen: list[httpx.Request] = dataclasses.field(default_factory=list)
 
-    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+    def __call__(self, request: httpx.Request) -> httpx.Response:
         """Serve one request, as the transport asks."""
         self.seen.append(request)
         if isinstance(self.answer, Exception):
@@ -39,25 +39,24 @@ class Api:
     def quoting(cls, code: str, rate: float) -> Self:
         """Build an API that quotes the rate of the currency."""
         body = {"amount": 1.0, "base": "USD", RATES: {code: rate}}
-        return cls(httpx2.Response(HTTPStatus.OK, json=body))
+        return cls(httpx.Response(HTTPStatus.OK, json=body))
 
     def client(self) -> ExchangeRates:
         """Build the client of this API."""
         return ExchangeRates(
-            httpx2.AsyncClient(
-                transport=httpx2.MockTransport(self),
+            httpx.AsyncClient(
+                transport=httpx.MockTransport(self),
                 base_url="https://rates.test",
             ),
         )
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("code", [EURO, "eur"])
-async def test_asks_for_the_rate_of_one_dollar(code: str) -> None:
+async def test_asks_for_the_rate_of_one_dollar() -> None:
     """The request names the base and the currency, in capitals."""
     api = Api.quoting(EURO, QUOTE)
 
-    rate = await api.client().usd_to(code)
+    rate = await api.client().usd_to(EURO)
 
     assert rate == Decimal(str(QUOTE))
     assert [str(request.url) for request in api.seen] == [
@@ -70,14 +69,14 @@ async def test_dollars_need_no_request() -> None:
     """One dollar is one dollar, and the API is not asked."""
     api = Api.quoting(EURO, QUOTE)
 
-    assert await api.client().usd_to("usd") == Decimal(1)
+    assert await api.client().usd_to("USD") == Decimal(1)
     assert api.seen == []
 
 
 @pytest.mark.anyio
 async def test_unknown_currency_is_reported() -> None:
     """The API's 404 means it does not quote the currency."""
-    api = Api(httpx2.Response(HTTPStatus.NOT_FOUND, json={"message": "no"}))
+    api = Api(httpx.Response(HTTPStatus.NOT_FOUND, json={"message": "no"}))
 
     with pytest.raises(UnknownCurrencyError, match="XXX"):
         await api.client().usd_to("XXX")
@@ -87,15 +86,15 @@ async def test_unknown_currency_is_reported() -> None:
 @pytest.mark.parametrize(
     "answer",
     [
-        httpx2.Response(HTTPStatus.INTERNAL_SERVER_ERROR),
-        httpx2.Response(HTTPStatus.OK, text="not json"),
-        httpx2.Response(HTTPStatus.OK, json={RATES: {}}),
-        httpx2.Response(HTTPStatus.OK, json={RATES: {EURO: 0}}),
-        httpx2.Response(HTTPStatus.OK, json={RATES: {EURO: "many"}}),
+        httpx.Response(HTTPStatus.INTERNAL_SERVER_ERROR),
+        httpx.Response(HTTPStatus.OK, text="not json"),
+        httpx.Response(HTTPStatus.OK, json={RATES: {}}),
+        httpx.Response(HTTPStatus.OK, json={RATES: {EURO: 0}}),
+        httpx.Response(HTTPStatus.OK, json={RATES: {EURO: "many"}}),
     ],
 )
 async def test_an_unusable_answer_is_unavailable(
-    answer: httpx2.Response,
+    answer: httpx.Response,
 ) -> None:
     """A failing API, or an answer without a positive rate, is unavailable."""
     with pytest.raises(RatesUnavailableError):
@@ -105,7 +104,7 @@ async def test_an_unusable_answer_is_unavailable(
 @pytest.mark.anyio
 async def test_a_network_failure_is_unavailable() -> None:
     """A request that cannot be made is unavailable, not a crash."""
-    api = Api(httpx2.ConnectError("no route"))
+    api = Api(httpx.ConnectError("no route"))
 
     with pytest.raises(RatesUnavailableError, match="no route"):
         await api.client().usd_to(EURO)

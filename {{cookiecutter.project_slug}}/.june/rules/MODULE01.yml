@@ -3,6 +3,15 @@ id: MODULE01
 kind: imports
 severity: error
 message: "A module in app/modules/ must not import another module: only app/hub.py connects them. Fix: publish an event on the hub, and react to it with a function in the other module's handlers.py, typing the event with a protocol of the fields it reads; or move the shared code to app/core/."
-match: "app/modules/{module}/"
-public: [__init__.py]
-ignores: [app/hub.py, app/routes.py, app/main.py, "tests/**", "alembic/**"]
+from: "app/modules/{module}/**"
+allow:
+  - "app/modules/{module}/**"
+  - "app/core/**"
+  - "app/db/**"
+  - "app/services/**"
+  - "app/utils/**"
+  - "app/extensions/**"
+  - "app/*/*.py"
+  - "app/*.py"
+  - "*.py"
+  - "tests/**"

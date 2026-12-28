@@ -5,7 +5,7 @@ from http import HTTPStatus
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-import httpx2
+import httpx
 import pytest
 
 from app.services.rates import ExchangeRates, get_exchange_rates
@@ -59,12 +59,12 @@ def test_reading_does_not_ask_the_rates_api_again(
 ) -> None:
     """The rate is kept with the order, so a later read never calls out."""
     created = shop.place()
-    no_network = httpx2.MockTransport(
+    no_network = httpx.MockTransport(
         lambda request: pytest.fail(f"unexpected call to {request.url}"),
     )
     application.dependency_overrides[get_exchange_rates] = lambda: (
         ExchangeRates(
-            httpx2.AsyncClient(transport=no_network),
+            httpx.AsyncClient(transport=no_network),
         )
     )
 
@@ -77,11 +77,6 @@ def test_dollar_orders_keep_their_total(shop: Shop) -> None:
 
     assert created["exchange_rate"] == "1.00000000"
     assert created["customer_total"] == created["total_usd"]
-
-
-def test_currency_is_accepted_in_lowercase(shop: Shop) -> None:
-    """The currency is kept as the capitals the rates API quotes."""
-    assert shop.place(customer_currency="jpy")["customer_currency"] == "JPY"
 
 
 def test_unknown_order_answers_not_found(shop: Shop) -> None:

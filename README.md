@@ -27,7 +27,7 @@ my-service/
 │   ├── script.py.mako  # template of each new migration
 │   └── versions/
 │       ├── .gitkeep
-│       └── 20261228_1927_86a0ff603a63_create_orders_and_notifications.py  # the orders and notifications tables
+│       └── 20261228_1927_86a0ff603a63_create_orders.py  # the orders table
 ├── alembic.ini
 ├── app/
 │   ├── __init__.py
@@ -48,17 +48,13 @@ my-service/
 │   ├── main.py  # create_app() and the ASGI app
 │   ├── modules/  # one package per business module
 │   │   ├── __init__.py
-│   │   ├── notifications/  # tells customers about their orders, from the hub's events
+│   │   ├── notifications/  # logs messages from the hub's order events
 │   │   │   ├── __init__.py
-│   │   │   ├── dependencies.py  # FastAPI Depends: builds the service
 │   │   │   ├── domain.py  # pure rules: what a notification says
 │   │   │   ├── handlers.py  # reactions to the orders events
-│   │   │   ├── models.py  # notification, and protocols of the events it reads
-│   │   │   ├── orm.py  # the notifications table
-│   │   │   ├── repository.py  # notifications table IO, given a session
-│   │   │   ├── routes.py  # HTTP: lists an order's notifications
-│   │   │   ├── schemas.py  # pydantic API schemas
-│   │   │   └── service.py  # thin shell: records and lists notifications
+│   │   │   ├── models.py  # protocols of the events it reads
+│   │   │   ├── routes.py  # empty router: no HTTP endpoints
+│   │   │   └── schemas.py  # no request or response schemas
 │   │   └── orders/  # orders priced in USD, shown in the customer's currency
 │   │       ├── __init__.py
 │   │       ├── dependencies.py  # FastAPI Depends: builds the service
@@ -132,7 +128,7 @@ my-service/
 - **[returns](https://github.com/dry-python/returns)** for failures as values: the pure rules of the `orders` module return `Result` (an unknown promo code, a status the state machine refuses), and its routes map each failure to an HTTP response.
 - **A worked example, `orders`**: an order of items priced in USD and shown in the customer's currency, with `POST /orders`, `GET /orders/{id}` and `PUT /orders/{id}/status`. Its `domain.py` computes the total, discount and tax and holds the status state machine; its `repository.py` keeps orders in PostgreSQL; its service converts the total with a client of an exchange-rates API in `app/services/`.
 - **Pure logic apart from IO**: independently testable domain functions with june boundary checks. The [generated README]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) explains module responsibilities, external-service clients and dependency wiring.
-- **A message hub** (`app/hub.py`) that awaits the asynchronous handlers in each module's `handlers.py` for every event a service publishes, so modules never import each other: `orders` publishes `OrderCreated` and `OrderStatusChanged`, and the small `notifications` module reacts to them. Services are frozen, slotted dataclasses.
+- **A message hub** (`app/hub.py`) that awaits the asynchronous handlers in each module's `handlers.py` for every event a service publishes, so modules never import each other: `orders` publishes `OrderCreated` and `OrderStatusChanged`, and the small `notifications` module logs a message for each event. Handlers run sequentially in registry order, and their exceptions are logged without failing the publisher. Services are frozen, slotted dataclasses.
 - **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`: every log record, including uvicorn's, goes through loguru, and requests are traced and exported over OTLP when enabled.
 - **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.

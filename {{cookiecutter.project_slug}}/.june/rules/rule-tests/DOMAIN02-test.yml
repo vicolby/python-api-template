@@ -11,8 +11,6 @@ invalid:
   - "import sqlalchemy as sa"
   - "import httpx"
   - "from httpx import AsyncClient"
-  - "import httpx2"
-  - "from httpx2 import AsyncClient"
   - "from fastapi import HTTPException"
   - "from loguru import logger"
   - "from opentelemetry import trace"

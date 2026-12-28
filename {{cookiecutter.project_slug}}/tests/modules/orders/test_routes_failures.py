@@ -4,7 +4,7 @@ from http import HTTPStatus
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
-import httpx2
+import httpx
 import pytest
 
 from app.services.rates import ExchangeRates, get_exchange_rates
@@ -21,14 +21,19 @@ BOOK = MappingProxyType(
     {"sku": "book", "unit_price": "19.99", "quantity": 2},
 )
 LINES_KEY = "items"
+CURRENCY_KEY = "customer_currency"
 
 
-def test_unknown_promo_code_answers_unprocessable(shop: Shop) -> None:
+@pytest.mark.parametrize("code", ["FREE", "welcome10", " WELCOME10 "])
+def test_unknown_promo_code_answers_unprocessable(
+    shop: Shop,
+    code: str,
+) -> None:
     """The domain's failure becomes HTTP 422."""
-    response = shop.post(promo_code="FREE")
+    response = shop.post(promo_code=code)
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
-    assert response.json() == {"detail": "Unknown promo code: FREE"}
+    assert response.json() == {"detail": f"Unknown promo code: {code}"}
 
 
 def test_unknown_currency_answers_unprocessable(shop: Shop) -> None:
@@ -44,14 +49,12 @@ def test_unavailable_rates_answer_bad_gateway(
     shop: Shop,
 ) -> None:
     """When the rates API fails, the customer is told, and nothing is kept."""
-    failing = httpx2.MockTransport(
-        lambda _: httpx2.Response(HTTPStatus.SERVICE_UNAVAILABLE),
+    failing = httpx.MockTransport(
+        lambda _: httpx.Response(HTTPStatus.SERVICE_UNAVAILABLE),
     )
     application.dependency_overrides[get_exchange_rates] = lambda: (
         ExchangeRates(
-            httpx2.AsyncClient(
-                transport=failing, base_url="https://rates.test"
-            ),
+            httpx.AsyncClient(transport=failing, base_url="https://rates.test"),
         )
     )
 
@@ -65,8 +68,10 @@ def test_unavailable_rates_answer_bad_gateway(
     "changes",
     [
         {LINES_KEY: []},
-        {"customer_currency": "EURO"},
-        {"customer_currency": "E1R"},
+        {CURRENCY_KEY: "EURO"},
+        {CURRENCY_KEY: "E1R"},
+        {CURRENCY_KEY: "eur"},
+        {CURRENCY_KEY: "EuR"},
         {"promo_code": ""},
         {"extra": 1},
         {LINES_KEY: [BOOK | {"quantity": 0}]},

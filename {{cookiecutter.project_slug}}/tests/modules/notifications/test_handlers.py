@@ -7,21 +7,13 @@ module needs nothing from the module that publishes them.
 import dataclasses
 import uuid
 from decimal import Decimal
-from typing import TYPE_CHECKING
 
 import pytest
 
-from app.db.engine import dispose_engine, get_session_factory
 from app.modules.notifications.handlers import (
     handle_order_created,
     handle_order_status_changed,
 )
-from app.modules.notifications.repository import NotificationRepository
-
-if TYPE_CHECKING:
-    from app.modules.notifications.models import Notification
-
-pytestmark = pytest.mark.docker
 
 ORDER_ID = uuid.UUID("11111111-1111-4111-8111-111111111111")
 
@@ -43,50 +35,27 @@ class Changed:
     status: str
 
 
-async def notifications_of(order_id: uuid.UUID) -> list[Notification]:
-    """Read the notifications of the order, in a session of its own."""
-    async with get_session_factory()() as session:
-        return await NotificationRepository(session).list_for_order(order_id)
-
-
 @pytest.mark.anyio
-@pytest.mark.usefixtures("migrated_database")
-async def test_created_order_is_recorded() -> None:
-    """The customer is told the order was placed, once."""
+async def test_created_order_is_logged(log_messages: list[str]) -> None:
+    """The event's order, amount and currency are observable in the log."""
     await handle_order_created(Created(ORDER_ID, "EUR", Decimal("34.97")))
 
-    notifications = await notifications_of(ORDER_ID)
-    await dispose_engine()
-
-    assert [line.message for line in notifications] == [
-        f"Order {ORDER_ID} placed: 34.97 EUR",
-    ]
+    assert [
+        message for message in log_messages if message.startswith("Order ")
+    ] == [f"Order {ORDER_ID} placed: 34.97 EUR\n"]
 
 
 @pytest.mark.anyio
-@pytest.mark.usefixtures("migrated_database")
-async def test_status_changes_are_recorded_in_order() -> None:
-    """Each change is told, the oldest first, and others' orders are apart."""
-    await handle_order_status_changed(Changed(ORDER_ID, "paid"))
-    await handle_order_status_changed(Changed(ORDER_ID, "shipped"))
-    await handle_order_status_changed(Changed(uuid.uuid4(), "cancelled"))
-
-    notifications = await notifications_of(ORDER_ID)
-    await dispose_engine()
-
-    assert [line.message for line in notifications] == [
-        f"Order {ORDER_ID} is now paid",
-        f"Order {ORDER_ID} is now shipped",
-    ]
-
-
-@pytest.mark.anyio
-@pytest.mark.usefixtures("migrated_database")
-async def test_recording_is_logged_without_the_message(
+async def test_status_changes_are_logged_in_order(
     log_messages: list[str],
 ) -> None:
-    """The log names the order, and not what the customer was told."""
-    await handle_order_created(Created(ORDER_ID, "EUR", Decimal("34.97")))
-    await dispose_engine()
+    """Each event produces its own message with the new status."""
+    await handle_order_status_changed(Changed(ORDER_ID, "paid"))
+    await handle_order_status_changed(Changed(ORDER_ID, "shipped"))
 
-    assert log_messages == [f"Notification recorded for order {ORDER_ID}\n"]
+    assert [
+        message for message in log_messages if message.startswith("Order ")
+    ] == [
+        f"Order {ORDER_ID} is now paid\n",
+        f"Order {ORDER_ID} is now shipped\n",
+    ]

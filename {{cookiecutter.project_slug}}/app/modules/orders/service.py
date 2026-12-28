@@ -55,15 +55,14 @@ class OrderService:
         if not is_successful(priced):
             return Failure(priced.failure())
         pricing = priced.unwrap()
-        currency = customer_currency.upper()
-        rate = domain.round_rate(await self.rates.usd_to(currency))
+        rate = domain.round_rate(await self.rates.usd_to(customer_currency))
         order = Order(
             id=uuid.uuid4(),
             lines=tuple(lines),
             promo_code=promo_code,
             status=Status.NEW,
             pricing=pricing,
-            customer_currency=currency,
+            customer_currency=customer_currency,
             exchange_rate=rate,
             customer_total=domain.convert(pricing.total, rate),
         )
