@@ -1,1 +1,1 @@
-"""Tells customers what happens to their orders, learning of it from the hub."""
+"""Logs what happens to orders, learning of it from the hub."""

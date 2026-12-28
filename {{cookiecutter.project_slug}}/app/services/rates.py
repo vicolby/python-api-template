@@ -1,4 +1,4 @@
-"""The client of the exchange-rates API (Frankfurter, published by the ECB).
+"""The client of the Frankfurter exchange-rates API.
 
 The only code that talks to the API: a module's service receives an
 ``ExchangeRates`` and asks it for a rate, and the pure arithmetic with that
