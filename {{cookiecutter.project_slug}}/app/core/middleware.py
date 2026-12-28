@@ -7,6 +7,7 @@ import uuid
 from typing import TYPE_CHECKING, Final
 
 from loguru import logger
+from opentelemetry import trace
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import PlainTextResponse
 
@@ -90,10 +91,19 @@ class RequestContextMiddleware:
         """
         try:
             await self.app(scope, receive, exchange.respond)
-        except Exception:
+        except Exception as exc:
             logger.exception("Unhandled exception")
             if exchange.status is not None:
                 raise
+            span = trace.get_current_span()
+            if span.is_recording():
+                span.record_exception(exc)
+                span.set_status(
+                    trace.Status(
+                        trace.StatusCode.ERROR,
+                        f"{type(exc).__name__}: {exc}",
+                    ),
+                )
             await PlainTextResponse(
                 "Internal Server Error",
                 status_code=INTERNAL_ERROR,

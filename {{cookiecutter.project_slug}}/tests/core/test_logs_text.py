@@ -1,5 +1,6 @@
 """Logs as readable text, the default."""
 
+import logging
 import re
 from typing import TYPE_CHECKING
 
@@ -8,6 +9,7 @@ from opentelemetry.sdk.trace import TracerProvider
 
 from app.core.config import Settings
 from app.core.logs import configure_logging
+from tests.core.probes import serve
 from tests.logs import flush_logs
 
 if TYPE_CHECKING:
@@ -16,6 +18,7 @@ if TYPE_CHECKING:
 MESSAGE = "something happened"
 REQUEST_ID = "req-123"
 IDS = re.compile(r"trace_id=[0-9a-f]{32} span_id=[0-9a-f]{16}")
+METADATA = "service=shop environment=production version=1.2.3"
 
 
 def test_text_is_the_default_format(
@@ -64,3 +67,40 @@ def test_text_leaves_out_ids_it_does_not_have(
     logged = capsys.readouterr().err
     assert "request_id=" not in logged
     assert "trace_id=" not in logged
+
+
+def test_text_emits_constant_fields_on_every_record(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Application and library records emit the required deployment fields."""
+    configure_logging(
+        Settings(
+            app_name="shop",
+            environment="production",
+            app_version="1.2.3",
+        ),
+    )
+
+    logger.info(MESSAGE)
+    logging.getLogger("some.library").warning(MESSAGE)
+    flush_logs()
+
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 2
+    assert all(METADATA in line for line in lines)
+
+
+def test_text_access_record_emits_all_request_fields(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The emitted access record includes the route and elapsed time."""
+    serve().get("/things/42")
+    flush_logs()
+
+    lines = capsys.readouterr().err.splitlines()
+    access = [line for line in lines if "duration_ms=" in line]
+    assert len(access) == 1
+    assert "method=GET route=/things/{thing_id} status=200" in access[0]
+    duration = re.search(r"duration_ms=(\d+(?:\.\d+)?)", access[0])
+    assert duration is not None
+    assert float(duration[1]) >= 0

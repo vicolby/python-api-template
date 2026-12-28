@@ -22,12 +22,12 @@ if TYPE_CHECKING:
 
 def create_db_engine(url: str) -> Engine:
     """Build a synchronous engine, for Alembic and for tests' setup code."""
-    return create_engine(url, pool_pre_ping=True)
+    return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
 def create_async_db_engine(url: str) -> AsyncEngine:
     """Build the engine the service works with, checking connections on use."""
-    return create_async_engine(url, pool_pre_ping=True)
+    return create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
 @functools.cache

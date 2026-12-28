@@ -4,8 +4,10 @@ import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
@@ -14,6 +16,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 from app.core.config import Settings
 from app.core.telemetry import configure_telemetry
 from app.main import create_app
+from tests.core.probes import build_app
 from tests.core.traces import traced_request
 
 if TYPE_CHECKING:
@@ -90,3 +93,46 @@ def test_untraced_records_have_no_trace_ids(
 
     assert entries
     assert all("trace_id" not in entry for entry in entries)
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [("/boom", HTTPStatus.INTERNAL_SERVER_ERROR), ("/stream", HTTPStatus.OK)],
+)
+def test_crashes_record_an_exception_on_the_server_span(
+    path: str,
+    status: HTTPStatus,
+) -> None:
+    """Crashes before and after response start retain tracing diagnostics."""
+    exporter = InMemorySpanExporter()
+    application = build_app()
+    provider = configure_telemetry(
+        application,
+        Settings(otel_enabled=True),
+        exporter,
+    )
+    assert provider is not None
+
+    with TestClient(application, raise_server_exceptions=False) as client:
+        assert client.get(path).status_code == status
+    provider.force_flush()
+    FastAPIInstrumentor.uninstrument_app(application)
+    provider.shutdown()
+
+    span = next(
+        span
+        for span in exporter.get_finished_spans()
+        if span.kind == trace.SpanKind.SERVER
+    )
+    assert (span.status.status_code, span.status.description) == (
+        trace.StatusCode.ERROR,
+        "RuntimeError: kaboom",
+    )
+    assert ("exception", "RuntimeError", "kaboom") in [
+        (
+            event.name,
+            (event.attributes or {}).get("exception.type"),
+            (event.attributes or {}).get("exception.message"),
+        )
+        for event in span.events
+    ]

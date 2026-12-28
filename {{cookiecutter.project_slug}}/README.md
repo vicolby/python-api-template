@@ -120,6 +120,8 @@ To react to an event from another module, write an `async` function in your `han
 {"service": "My Service", "environment": "production", "version": "1.4.0", "request_id": "5b1c0f0e6c3a4d9b8e2f7a1d4c6b9e30", "method": "GET", "route": "/orders/{order_id}", "status": 200, "duration_ms": 3.42, "trace_id": "0af7651916cd43dd8448eb211c80319c", "span_id": "b7ad6b7169203331", "timestamp": "2026-12-28T12:00:00.123+00:00", "level": "INFO", "message": "GET /orders/{order_id} 200", "logger": "app.core.middleware", "function": "log_access", "line": 117}
 ```
 
+Both formats emit `service`, `environment` and `version` on every record. Text access records also emit `method`, `route`, `status` and `duration_ms` as named fields.
+
 | Field | Holds |
 | --- | --- |
 | `timestamp`, `level`, `message`, `logger`, `function`, `line` | on every record; the timestamp is UTC. Extra fields from `logger.bind(...)` join the record, but never replace these |
@@ -130,9 +132,9 @@ To react to an event from another module, write an `async` function in your `han
 
 `RequestContextMiddleware` (`app/core/middleware.py`) takes the `X-Request-ID` of the request, or makes one, binds it to every record of the request with `logger.contextualize`, and returns it in the `X-Request-ID` header of the response. A value that is not 1 to 128 letters, digits, dots, dashes or underscores is replaced, so a caller cannot forge log lines. A crash in a route is logged once with its traceback and the request id, and answered with HTTP 500 and the header.
 
-The same middleware logs one access record per request: `method`, the route template (`/orders/{order_id}`, never the raw path), `status` and `duration_ms`. A path that matches no route has `"route": null`. Request and response bodies, headers, query strings and raw paths are never logged, and tracebacks never show variable values (`diagnose=False`), so secrets stay out of the logs. Uvicorn's own access log is off, so a request is not logged twice: `make run` passes `--no-access-log`, and `configure_logging` silences the `uvicorn.access` logger even when the server starts without that flag.
+The same middleware logs one access record per request: `method`, the route template (`/orders/{order_id}`, never the raw path), `status` and `duration_ms`. A path that matches no route has `"route": null`. Request and response bodies, headers, query strings and raw paths are never logged, and tracebacks never show variable values (`diagnose=False`). SQLAlchemy statement errors show only their exception type and stack locations in both formats, omitting messages and chains because PostgreSQL diagnostics can contain request values. Both database engines also hide bound SQL parameters. Uvicorn's own access log is off, so a request is not logged twice: `make run` passes `--no-access-log`, and `configure_logging` silences the `uvicorn.access` logger even when the server starts without that flag.
 
-Set `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true` to trace every request with OpenTelemetry and export the spans over OTLP/HTTP to `{{ cookiecutter.__env_prefix }}OTEL_ENDPOINT` (default `http://localhost:4318/v1/traces`). Telemetry is configured last in `create_app()`, so its span is open around the middleware and the access record carries the trace ids. Shipping logs to a collector is left to the platform that runs the service, which reads stderr.
+Set `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true` to trace every request with OpenTelemetry and export the spans over OTLP/HTTP to `{{ cookiecutter.__env_prefix }}OTEL_ENDPOINT` (default `http://localhost:4318/v1/traces`). Telemetry is configured last in `create_app()`, so its span is open around the middleware and the access record carries the trace ids. Crashes answered with HTTP 500 by the middleware still record an exception event and error status on the server span. Shipping logs to a collector is left to the platform that runs the service, which reads stderr.
 
 The tests that read the logs ask for the `json_logs` fixture (`tests/logs.py`), which makes the apps of the test log JSON, and build the app inside the test body.
 

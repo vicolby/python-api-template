@@ -11,9 +11,10 @@ from typing import TYPE_CHECKING, Final, override
 
 from loguru import logger
 from opentelemetry import trace
+from sqlalchemy.exc import StatementError
 
 if TYPE_CHECKING:
-    from loguru import Record
+    from loguru import Record, RecordException
 
     from app.core.config import Settings
 
@@ -29,14 +30,20 @@ CONTEXT_FORMATS: Final = types.MappingProxyType(
         "request_id": " request_id={extra[request_id]}",
         "trace_id": " trace_id={extra[trace_id]}",
         "span_id": " span_id={extra[span_id]}",
+        "method": " method={extra[method]}",
+        "route": " route={extra[route]}",
+        "status": " status={extra[status]}",
+        "duration_ms": " duration_ms={extra[duration_ms]}",
     },
 )
-EXCEPTION_FORMAT: Final = "\n{exception}"
+EXCEPTION_FORMAT: Final = "\n{extra[exception]}"
 TEXT_FORMAT: Final = (
     "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
     "<level>{level: <8}</level> | "
     "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
     "<level>{message}</level>"
+    " service={extra[service]} environment={extra[environment]}"
+    " version={extra[version]}"
 )
 
 
@@ -56,9 +63,26 @@ def add_trace_context(entry: Record) -> None:
         extra["span_id"] = trace.format_span_id(span_context.span_id)
 
 
+def format_exception(exception: RecordException | None) -> str:
+    """Keep database error types and locations without values or chains."""
+    if exception is None:
+        return ""
+    if isinstance(exception.value, StatementError):
+        locations = "".join(
+            f'  File "{frame.filename}", line {frame.lineno}, in {frame.name}\n'
+            for frame in traceback.extract_tb(exception.traceback)
+        )
+        return (
+            f"Traceback (most recent call last):\n{locations}"
+            f"{type(exception.value).__name__}\n"
+        )
+    return "".join(traceback.format_exception(*exception))
+
+
 def text_format(entry: Record) -> str:
     """Lay out a record as one readable line, then its traceback if any."""
     extra = entry["extra"]
+    extra["exception"] = format_exception(entry["exception"])
     context = "".join(
         template
         for field, template in CONTEXT_FORMATS.items()
@@ -86,9 +110,7 @@ def json_format(entry: Record) -> str:
         "line": entry["line"],
     }
     if entry["exception"] is not None:
-        fields["exception"] = "".join(
-            traceback.format_exception(*entry["exception"]),
-        )
+        fields["exception"] = format_exception(entry["exception"])
     extra["json"] = json.dumps(fields, default=str)
     return "{extra[json]}\n"
 

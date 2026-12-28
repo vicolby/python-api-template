@@ -5,10 +5,13 @@ from typing import TYPE_CHECKING, Any, Final
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from loguru import logger
+from starlette.responses import StreamingResponse
 
 from app.main import create_app
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from fastapi import FastAPI
 
 REQUEST_ID_HEADER: Final = "X-Request-ID"
@@ -36,6 +39,18 @@ def boom() -> None:
     """Crash."""
     message = "kaboom"
     raise RuntimeError(message)
+
+
+def crash_stream() -> Iterator[bytes]:
+    """Send part of a response, then crash before it is complete."""
+    yield b"partial"
+    boom()
+
+
+@router.get("/stream")
+def stream() -> StreamingResponse:
+    """Start a successful response before the iterator fails."""
+    return StreamingResponse(crash_stream())
 
 
 def build_app() -> FastAPI:
