@@ -1,7 +1,7 @@
 """What a service needs to announce that something happened."""
 
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -13,5 +13,5 @@ class Event:
     """
 
 
-type Publish = Callable[[Event], None]
+type Publish = Callable[[Event], Awaitable[None]]
 """How a service announces an event, given to it as ``MessageHub.publish``."""

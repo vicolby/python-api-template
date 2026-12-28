@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
@@ -10,6 +11,8 @@ from app.db.mixin import TimestampMixin
 
 if TYPE_CHECKING:
     from datetime import datetime
+
+pytestmark = pytest.mark.docker
 
 
 class OtherBase(DeclarativeBase):

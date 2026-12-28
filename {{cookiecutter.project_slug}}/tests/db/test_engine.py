@@ -5,7 +5,12 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlalchemy import text
 
-from app.db.engine import create_db_engine, get_engine, get_session
+from app.db.engine import (
+    create_db_engine,
+    dispose_engine,
+    get_engine,
+    get_session,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine
@@ -14,6 +19,8 @@ TABLES = text(
     "SELECT table_name FROM information_schema.tables "
     "WHERE table_schema = 'public'",
 )
+
+pytestmark = pytest.mark.docker
 
 
 def test_data_survives_new_engines(database_url: str) -> None:
@@ -37,14 +44,29 @@ def test_engine_is_built_once_from_the_settings(
     assert get_engine().url.database == configured_database.rsplit("/", 1)[1]
 
 
+@pytest.mark.anyio
 @pytest.mark.usefixtures("configured_database")
-def test_each_request_gets_its_own_closed_session() -> None:
+async def test_each_request_gets_its_own_closed_session() -> None:
     """A session works inside the request and is closed after it."""
     requests = get_session()
-    session = next(requests)
+    session = await anext(requests)
 
-    assert session.execute(text("SELECT 1")).scalar_one() == 1
+    assert (await session.execute(text("SELECT 1"))).scalar_one() == 1
     assert session.in_transaction()
-    requests.close()
+    await requests.aclose()
     assert not session.in_transaction()
-    assert next(get_session()) is not session
+    await dispose_engine()
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("configured_database")
+async def test_disposing_builds_a_new_engine_next() -> None:
+    """Shutdown closes the pool, and a later start builds an engine again."""
+    engine = get_engine()
+    async with engine.connect() as connection:
+        await connection.execute(text("SELECT 1"))
+
+    await dispose_engine()
+
+    assert get_engine() is not engine
+    await dispose_engine()

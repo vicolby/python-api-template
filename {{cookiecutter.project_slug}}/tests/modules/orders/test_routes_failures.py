@@ -1,0 +1,97 @@
+"""What the orders API answers when an order cannot be placed."""
+
+from http import HTTPStatus
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any
+
+import httpx2
+import pytest
+
+from app.services.rates import ExchangeRates, get_exchange_rates
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from tests.modules.conftest import Shop
+
+pytestmark = pytest.mark.docker
+
+BOOK = MappingProxyType(
+    {"sku": "book", "unit_price": "19.99", "quantity": 2},
+)
+LINES_KEY = "items"
+
+
+def test_unknown_promo_code_answers_unprocessable(shop: Shop) -> None:
+    """The domain's failure becomes HTTP 422."""
+    response = shop.post(promo_code="FREE")
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    assert response.json() == {"detail": "Unknown promo code: FREE"}
+
+
+def test_unknown_currency_answers_unprocessable(shop: Shop) -> None:
+    """A currency the rates API does not quote becomes HTTP 422."""
+    response = shop.post(customer_currency="XXX")
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    assert response.json() == {"detail": "Unknown currency: XXX"}
+
+
+def test_unavailable_rates_answer_bad_gateway(
+    application: FastAPI,
+    shop: Shop,
+) -> None:
+    """When the rates API fails, the customer is told, and nothing is kept."""
+    failing = httpx2.MockTransport(
+        lambda _: httpx2.Response(HTTPStatus.SERVICE_UNAVAILABLE),
+    )
+    application.dependency_overrides[get_exchange_rates] = lambda: (
+        ExchangeRates(
+            httpx2.AsyncClient(
+                transport=failing, base_url="https://rates.test"
+            ),
+        )
+    )
+
+    response = shop.post()
+
+    assert response.status_code == HTTPStatus.BAD_GATEWAY
+    assert response.json() == {"detail": "Exchange rates are unavailable"}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {LINES_KEY: []},
+        {"customer_currency": "EURO"},
+        {"customer_currency": "E1R"},
+        {"promo_code": ""},
+        {"extra": 1},
+        {LINES_KEY: [BOOK | {"quantity": 0}]},
+        {LINES_KEY: [BOOK | {"unit_price": "0"}]},
+        {LINES_KEY: [BOOK | {"unit_price": "1.234"}]},
+        {LINES_KEY: [BOOK | {"sku": ""}]},
+    ],
+)
+def test_invalid_order_answers_unprocessable(
+    shop: Shop,
+    changes: dict[str, Any],
+) -> None:
+    """Empty, malformed and unknown fields fail schema validation."""
+    response = shop.post(**changes)
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+
+
+def test_missing_fields_answer_unprocessable(api: TestClient) -> None:
+    """An empty body fails schema validation."""
+    response = api.post("/orders", json={})
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+
+
+def test_malformed_order_id_answers_unprocessable(shop: Shop) -> None:
+    """An id that is no UUID fails validation before any lookup."""
+    assert shop.read("1").status_code == HTTPStatus.UNPROCESSABLE_CONTENT
