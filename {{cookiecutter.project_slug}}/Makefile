@@ -5,7 +5,7 @@ install:  ## Install the locked dependencies and the git hooks
 	uv run --locked pre-commit install
 
 run:  ## Serve the app with reload
-	uv run --locked uvicorn app.main:app --reload
+	uv run --locked uvicorn app.main:app --reload --no-access-log
 
 migrate:  ## Apply every database migration
 	uv run --locked alembic upgrade head

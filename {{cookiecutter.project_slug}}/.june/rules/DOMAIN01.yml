@@ -21,5 +21,6 @@ forbid:
   - app/main.py
   - app/core/config.py
   - app/core/logs.py
+  - app/core/middleware.py
   - app/core/routes.py
   - app/core/telemetry.py

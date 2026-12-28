@@ -35,7 +35,8 @@ my-service/
 │   │   ├── __init__.py
 │   │   ├── config.py  # settings from the environment
 │   │   ├── events.py  # the base of every event, and how to publish one
-│   │   ├── logs.py  # loguru setup, with the standard library routed in
+│   │   ├── logs.py  # loguru setup: text or JSON, request and trace ids
+│   │   ├── middleware.py  # request ids and the access log
 │   │   ├── routes.py  # health check
 │   │   ├── schemas.py  # base pydantic schema
 │   │   └── telemetry.py  # OpenTelemetry tracing, exported over OTLP
@@ -78,17 +79,27 @@ my-service/
 │   ├── conftest.py
 │   ├── core/
 │   │   ├── __init__.py
+│   │   ├── conftest.py
+│   │   ├── probes.py  # the app with routes that log and fail
+│   │   ├── test_access_log.py
 │   │   ├── test_config.py
 │   │   ├── test_events.py
 │   │   ├── test_logs.py
+│   │   ├── test_logs_context.py
+│   │   ├── test_logs_delivery.py
+│   │   ├── test_logs_json.py
+│   │   ├── test_logs_text.py
+│   │   ├── test_middleware.py
 │   │   ├── test_routes.py
-│   │   └── test_telemetry.py
+│   │   ├── test_telemetry.py
+│   │   └── traces.py  # traces a request in memory
 │   ├── db/
 │   │   ├── __init__.py
 │   │   ├── conftest.py
 │   │   ├── test_engine.py
 │   │   ├── test_migrations.py
 │   │   └── test_mixin.py
+│   ├── logs.py  # the app's JSON logs, for tests: a pytest plugin
 │   ├── modules/
 │   │   ├── __init__.py
 │   │   ├── conftest.py  # the app on a real database, with stubbed rates
@@ -116,7 +127,9 @@ my-service/
 │   │   ├── __init__.py
 │   │   └── test_rates.py
 │   ├── test_hub.py
-│   └── test_main.py
+│   ├── test_main.py
+│   ├── test_serving.py  # the app on a real uvicorn: one access line
+│   └── test_shutdown.py  # a stopped uvicorn keeps its last logs
 └── uv.lock  # locked dependencies
 ```
 <!-- generated-tree:end -->
@@ -129,7 +142,7 @@ my-service/
 - **A worked example, `orders`**: an order of items priced in USD and shown in the customer's currency, with `POST /orders`, `GET /orders/{id}` and `PUT /orders/{id}/status`. Its `domain.py` computes the total, discount and tax and holds the status state machine; its `repository.py` keeps orders in PostgreSQL; its service converts the total with a client of an exchange-rates API in `app/services/`.
 - **Pure logic apart from IO**: independently testable domain functions with june boundary checks. The [generated README]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) explains module responsibilities, external-service clients and dependency wiring.
 - **A message hub** (`app/hub.py`) that awaits the asynchronous handlers in each module's `handlers.py` for every event a service publishes, so modules never import each other: `orders` publishes `OrderCreated` and `OrderStatusChanged`, and the small `notifications` module logs a message for each event. Handlers run sequentially in registry order, and their exceptions are logged without failing the publisher. Services are frozen, slotted dataclasses.
-- **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`: every log record, including uvicorn's, goes through loguru, and requests are traced and exported over OTLP when enabled.
+- **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`: every log record, including uvicorn's, goes through loguru, as readable text or, with `LOG_FORMAT=json`, one JSON object per line for production. Each record carries the service, environment and version, the `X-Request-ID` of its request (returned in the response header) and the OpenTelemetry trace and span ids; each request has one access-log record, and the writes are queued. Requests are traced and exported over OTLP when enabled. Bodies, headers and variable values are never logged.
 - **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
