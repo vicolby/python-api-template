@@ -46,13 +46,16 @@ def test_no_origin_and_no_credentials_by_default() -> None:
         "http://app.example.com:80",
         "https://user@app.example.com",
         f"{APP}:0443",
+        f"{APP}:65536",
+        f"{APP}:99999",
     ],
 )
 def test_a_listed_origin_must_be_an_origin(listed: str) -> None:
     """What a browser never sends as ``Origin`` would never match it.
 
     Browsers serialize an origin with a lowercase scheme and host, no user,
-    and no port when it is the scheme's default (WHATWG URL, origin).
+    no port when it is the scheme's default, and none above 65535 (WHATWG
+    URL, origin).
     """
     with pytest.raises(ValidationError, match="is not an origin"):
         Settings(cors_allowed_origins=(listed,))
@@ -66,6 +69,8 @@ def test_a_listed_origin_must_be_an_origin(listed: str) -> None:
         "http://[::1]:8080",
         f"{APP}:8443",
         "https://xn--caf-dma.example",
+        "https://my_app.internal.example.com",
+        f"{APP}:65535",
     ],
 )
 def test_an_origin_a_browser_sends_is_accepted(listed: str) -> None:

@@ -236,7 +236,7 @@ Describe a route's failures in its `responses` with `problem_docs("No such order
 | `{{ cookiecutter.__env_prefix }}CORS_ALLOW_CREDENTIALS` | `false` | cookies and authorization on cross-origin calls |
 | `{{ cookiecutter.__env_prefix }}CORS_MAX_AGE` | 600 | seconds a browser may keep the answer to a preflight |
 | `{{ cookiecutter.__env_prefix }}HSTS_ENABLED` | `true` | `Strict-Transport-Security` on or off: off for a service that is never served over HTTPS |
-| `{{ cookiecutter.__env_prefix }}HSTS_MAX_AGE` | 31536000 | seconds a browser keeps to HTTPS, a year |
+| `{{ cookiecutter.__env_prefix }}HSTS_MAX_AGE` | 31536000 | seconds a browser keeps to HTTPS, a year; `0` makes browsers forget a header they kept |
 
 **CORS** is off until `CORS_ALLOWED_ORIGINS` lists an origin, such as `https://app.example.com,https://admin.example.com` (a scheme, a lowercase host and maybe a port other than the scheme's default, as a browser sends it: no path, no trailing slash, no user, no uppercase, no `:443` and no wildcard such as `https://*.example.com`, which never match, so the settings refuse them). Until then the middleware is not added: a response carries no CORS headers, so a browser refuses a page of another origin, and a preflight (`OPTIONS`) is answered like any other `OPTIONS` request, with a 405 problem. A listed origin gets `Access-Control-Allow-Origin` with its own value, a preflight of an origin that is not listed gets a 400, and a response to another origin carries no permission. `*` lets every origin call a public API, but never with credentials: `CORS_ALLOW_CREDENTIALS=true` with `*` fails at start, because any site could then act as a signed-in visitor. Credentials are off by default.
 

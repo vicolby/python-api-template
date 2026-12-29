@@ -21,11 +21,12 @@ HSTS_MAX_AGE: Final = 31_536_000
 # What a browser sends as ``Origin``: a scheme, a lowercase host and maybe
 # a port, with no user, path or wildcard.
 ORIGIN: Final = re.compile(
-    r"(?P<scheme>https?)://(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])"
+    r"(?P<scheme>https?)://(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])"
     r"(?::(?P<port>[1-9][0-9]{0,4}))?",
 )
 # A browser leaves out the port of its scheme.
 DEFAULT_PORTS: Final = MappingProxyType({"http": "80", "https": "443"})
+MAX_PORT: Final = 65_535
 ALL_ORIGINS: Final = "*"
 
 # A list read from one variable, as ``a,b`` rather than as JSON.
@@ -45,7 +46,10 @@ def is_origin(text: str) -> bool:
     origin = ORIGIN.fullmatch(text)
     if origin is None:
         return False
-    return origin["port"] != DEFAULT_PORTS[origin["scheme"]]
+    port = origin["port"]
+    if port is None:
+        return True
+    return port != DEFAULT_PORTS[origin["scheme"]] and int(port) <= MAX_PORT
 
 
 class Settings(BaseSettings):
@@ -112,7 +116,7 @@ class Settings(BaseSettings):
     # ``Strict-Transport-Security``; off for a service never served over
     # HTTPS, since browsers ignore it over plain HTTP anyway.
     hsts_enabled: bool = True
-    hsts_max_age: int = Field(default=HSTS_MAX_AGE, gt=0)
+    hsts_max_age: int = Field(default=HSTS_MAX_AGE, ge=0)
 
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://postgres:postgres@localhost:5432/postgres",
