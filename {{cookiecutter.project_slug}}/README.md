@@ -41,7 +41,7 @@ app/
 ├── main.py                  # create_app() and the ASGI app
 ├── routes.py                # registers every router: the API under /v1, health at /health
 ├── hub.py                   # MessageHub: awaits each event's handlers
-├── core/                    # shared: settings, logs, request ids and access log, metrics, traces, events, base schemas, problem details and their handlers, health routes
+├── core/                    # shared: settings, logs, request ids and access log, metrics, traces, CORS, security headers, events, base schemas, problem details and their handlers, health routes
 ├── db/                      # SQLAlchemy base, mixins, async engine, sessions and readiness probe
 ├── services/                # clients of external services
 │   ├── rates.py             # the exchange-rates API client, on httpx
@@ -223,6 +223,37 @@ The domain returns its failures as values, and its exceptions subclass those of 
 
 Describe a route's failures in its `responses` with `problem_docs("No such order")` from `app/core/problems.py`, so that the OpenAPI document shows the problem schema, as `application/problem+json` (FastAPI also lists it as `application/json`). A route with path, query or body parameters lists its 422 this way too, with `problem_docs("The request is not valid")`, or FastAPI documents its own `HTTPValidationError`, which the API never answers. `ERROR01` fails a module that uses `HTTPException`, which would set an error shape of its own.
 
+## HTTP hardening
+
+`create_app()` wraps the complete ASGI application in CORS and security headers, set up by `app/core/hardening.py`, outside the framework's error renderer. Allowed origins can read both normal responses and unhandled 500 responses. Preflights are answered at this outer boundary with security headers; they bypass the routes, request context, metrics and tracing. Requests that reach the framework carry its request id and access log as before. The policies are set by variables:
+
+| Variable | Default | Sets |
+| --- | --- | --- |
+| `{{ cookiecutter.__env_prefix }}CORS_ALLOWED_ORIGINS` | none | the origins a browser page may call the API from, separated by commas |
+| `{{ cookiecutter.__env_prefix }}CORS_ALLOWED_METHODS` | `GET,POST,PUT,PATCH,DELETE` | the methods a preflight allows |
+| `{{ cookiecutter.__env_prefix }}CORS_ALLOWED_HEADERS` | `Authorization,Content-Type,X-Request-ID` | the request headers a preflight allows |
+| `{{ cookiecutter.__env_prefix }}CORS_EXPOSE_HEADERS` | `X-Request-ID` | the response headers a page may read, beyond the safelisted ones |
+| `{{ cookiecutter.__env_prefix }}CORS_ALLOW_CREDENTIALS` | `false` | cookies and authorization on cross-origin calls |
+| `{{ cookiecutter.__env_prefix }}CORS_MAX_AGE` | 600 | seconds a browser may keep the answer to a preflight |
+| `{{ cookiecutter.__env_prefix }}HSTS_ENABLED` | `true` | `Strict-Transport-Security` on or off: off for a service that is never served over HTTPS |
+| `{{ cookiecutter.__env_prefix }}HSTS_MAX_AGE` | 31536000 | seconds a browser keeps to HTTPS, a year; `0` makes browsers forget a header they kept |
+
+**CORS** is off until `CORS_ALLOWED_ORIGINS` lists an origin, such as `https://app.example.com,https://admin.example.com` (a scheme, a lowercase host and maybe a port other than the scheme's default, as a browser sends it: no path, no trailing slash, no user, no uppercase, no `:443` and no wildcard such as `https://*.example.com`, which never match, so the settings refuse them). Until then the middleware is not added: a response carries no CORS headers, so a browser refuses a page of another origin, and a preflight (`OPTIONS`) is answered like any other `OPTIONS` request, with a 405 problem. A listed origin gets `Access-Control-Allow-Origin` with its own value, a preflight of an origin that is not listed gets a 400, and a response to another origin carries no permission. `*` lets every origin call a public API, but never with credentials: `CORS_ALLOW_CREDENTIALS=true` with `*` fails at start, because any site could then act as a signed-in visitor. Credentials are off by default.
+
+**Security headers** are on every response of the routes, errors and framework errors such as a 404 included, unless the response set the header itself:
+
+| Header | Value |
+| --- | --- |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `no-referrer` |
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`: a JSON API renders nothing, so it allows nothing |
+| `Strict-Transport-Security` | `max-age=31536000`, when on |
+
+Browsers ignore `Strict-Transport-Security` over plain HTTP, and the service is usually served over HTTPS by a proxy that ends TLS in front of it, so the header is on by default and sent whatever the scheme the service sees. Turn it off with `{{ cookiecutter.__env_prefix }}HSTS_ENABLED=false` for a service that is never served over HTTPS, since a browser that has seen the header refuses plain HTTP until it expires. The header has no `includeSubDomains` or `preload`: add them in `app/core/security_headers.py` once every subdomain is served over HTTPS.
+
+The one caveat of the policy is the documentation: Swagger UI (`/docs`) and ReDoc (`/redoc`) load their scripts and styles from `cdn.jsdelivr.net`, fonts from Google Fonts, their favicon and logo from `fastapi.tiangolo.com` and `cdn.redoc.ly`, fetch the OpenAPI schema from the same origin, run blob workers and start with an inline script, so `default-src 'none'` would leave them blank. Those pages, and the OAuth redirect page, have a policy of their own, `DOCS_POLICY`, which allows exactly that and nothing else (still no framing, no base and no form to another origin); `/openapi.json` and every other path keep the strict one. Set `docs_url=None`, `redoc_url=None` and `swagger_ui_oauth2_redirect_url=None` in the `super().__init__()` call of `HardenedApplication` in `app/core/hardening.py` if you serve no documentation, and no path gets the relaxed policy. The generic 500 of an unhandled exception carries the security headers and configured CORS permissions, but has no request id (see [Errors](#errors)).
+
 ## Health and shutdown
 
 | Route | Answers | Use it as |
@@ -277,7 +308,7 @@ The `gitleaks` hook of pre-commit scans staged changes for secrets locally, with
 | `LAYOUT02`, `LAYOUT03` | business and generic modules have routes, schemas, handlers and mirrored tests; both service spellings are allowed, and `domain.py`, `repository.py` and `dependencies.py` are optional |
 | `LAYOUT05`, `LAYOUT06` | `tests/` mirrors `app/` |
 | `LAYOUT07` | `app/db/` holds the declarative base and the engine |
-| `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, the settings in `app/config.py` or `app/core/`, or the logging, metrics, tracing, middleware, problems, exception handlers and routes in `app/core/` or `app/extensions/`; `app/core/exceptions.py` holds no IO and is allowed |
+| `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, the settings in `app/config.py` or `app/core/`, or the logging, metrics, tracing, middleware, CORS, security headers, problems, exception handlers and routes in `app/core/` or `app/extensions/`; `app/core/exceptions.py` holds no IO and is allowed |
 | `DOMAIN02` | `domain.py` does not import an IO library: sqlalchemy, alembic, psycopg, httpx, requests, aiohttp, fastapi, starlette, loguru, logging, opentelemetry, pydantic_settings, subprocess or socket |
 | `DOMAIN03` | `domain.py` does not read the clock, randomness or the environment: `datetime.now()`, `time.time()`, `random.choice()`, `uuid.uuid4()`, `os.environ` and the like, also when imported by name or passed by reference |
 | `LAYER01`, `LAYER10`, `LAYER11`, `LAYER12`, `LAYER13` | shared and infrastructure packages (`core`, `db`, `utils`, `extensions`, `services`) do not import business modules or app entry points |

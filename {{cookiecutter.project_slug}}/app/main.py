@@ -3,9 +3,7 @@
 import contextlib
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI
-
-from app.core import metrics, telemetry
+from app.core import hardening, metrics, telemetry
 from app.core.config import get_settings
 from app.core.exception_handlers import EXCEPTION_HANDLERS
 from app.core.logs import configure_logging, drain_logging
@@ -16,6 +14,8 @@ from app.services.rates import close_exchange_rates
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+
+    from fastapi import FastAPI
 
 METRICS_SHUTDOWN_TIMEOUT = 5000
 
@@ -42,17 +42,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    """Build the application from the settings, with logs, metrics, traces.
-
-    Telemetry comes last, so that its span is open around the middleware.
-    """
+    """Build the application from the settings, with logs, metrics, traces."""
     settings = get_settings()
     configure_logging(settings)
-    application = FastAPI(
-        title=settings.app_name,
-        debug=settings.debug,
+    application = hardening.HardenedApplication(
+        settings,
         lifespan=lifespan,
-        exception_handlers=dict(EXCEPTION_HANDLERS),
+        exception_handlers=EXCEPTION_HANDLERS,
     )
     application.include_router(api_router)
     application.add_middleware(RequestContextMiddleware)

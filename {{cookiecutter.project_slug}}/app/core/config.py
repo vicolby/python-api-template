@@ -1,10 +1,12 @@
 """Settings, read from the environment."""
 
 import functools
-from typing import Final, Literal
+import re
+from types import MappingProxyType
+from typing import Annotated, Final, Literal, Self
 
-from pydantic import Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 POOL_TIMEOUT: Final = 10.0
 POOL_RECYCLE: Final = 1800
@@ -14,6 +16,40 @@ RATES_CONNECT_TIMEOUT: Final = 2.0
 RATES_TIMEOUT: Final = 5.0
 RATES_ATTEMPTS: Final = 3
 RATES_BACKOFF: Final = 0.2
+CORS_MAX_AGE: Final = 600
+HSTS_MAX_AGE: Final = 31_536_000
+# What a browser sends as ``Origin``: a scheme, a lowercase host and maybe
+# a port, with no user, path or wildcard.
+ORIGIN: Final = re.compile(
+    r"(?P<scheme>https?)://(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])"
+    r"(?::(?P<port>[1-9][0-9]{0,4}))?",
+)
+# A browser leaves out the port of its scheme.
+DEFAULT_PORTS: Final = MappingProxyType({"http": "80", "https": "443"})
+MAX_PORT: Final = 65_535
+ALL_ORIGINS: Final = "*"
+
+# A list read from one variable, as ``a,b`` rather than as JSON.
+CommaSeparated = Annotated[tuple[str, ...], NoDecode]
+
+
+def split_commas(raw: object) -> object:
+    """Turn ``a, b`` into its parts, leaving any other value as it is."""
+    if not isinstance(raw, str):
+        return raw
+    parts = (part.strip() for part in raw.split(","))
+    return tuple(part for part in parts if part)
+
+
+def is_origin(text: str) -> bool:
+    """Say whether a browser could send the text as its ``Origin``."""
+    origin = ORIGIN.fullmatch(text)
+    if origin is None:
+        return False
+    port = origin["port"]
+    if port is None:
+        return True
+    return port != DEFAULT_PORTS[origin["scheme"]] and int(port) <= MAX_PORT
 
 
 class Settings(BaseSettings):
@@ -55,6 +91,33 @@ class Settings(BaseSettings):
     # Base delay and maximum additive jitter; see app/services/retry.py.
     rates_backoff: float = Field(default=RATES_BACKOFF, gt=0)
 
+    # Origins a browser may call the API from, such as
+    # ``https://app.example.com``. None by default: CORS is off until set.
+    cors_allowed_origins: CommaSeparated = ()
+    cors_allowed_methods: CommaSeparated = (
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+    )
+    cors_allowed_headers: CommaSeparated = (
+        "Authorization",
+        "Content-Type",
+        "X-Request-ID",
+    )
+    # Response headers a browser lets a page read, beyond the safelisted.
+    cors_expose_headers: CommaSeparated = ("X-Request-ID",)
+    # Cookies and authorization on cross-origin calls; never with ``*``.
+    cors_allow_credentials: bool = False
+    # Seconds a browser may keep the answer to a preflight.
+    cors_max_age: int = Field(default=CORS_MAX_AGE, ge=0)
+
+    # ``Strict-Transport-Security``; off for a service never served over
+    # HTTPS, since browsers ignore it over plain HTTP anyway.
+    hsts_enabled: bool = True
+    hsts_max_age: int = Field(default=HSTS_MAX_AGE, ge=0)
+
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://postgres:postgres@localhost:5432/postgres",
     )
@@ -72,6 +135,42 @@ class Settings(BaseSettings):
     database_statement_timeout: float = Field(default=STATEMENT_TIMEOUT, gt=0)
     # Seconds the readiness probe waits for the database to answer.
     ready_timeout: float = Field(default=READY_TIMEOUT, gt=0)
+
+    @field_validator(
+        "cors_allowed_origins",
+        "cors_allowed_methods",
+        "cors_allowed_headers",
+        "cors_expose_headers",
+        mode="before",
+    )
+    @classmethod
+    def read_comma_separated(cls, raw: object) -> object:
+        """Read a list from a variable as ``a,b``."""
+        return split_commas(raw)
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def check_origins(cls, origins: tuple[str, ...]) -> tuple[str, ...]:
+        """Refuse an origin a browser would never send, such as a path."""
+        for origin in origins:
+            if origin != ALL_ORIGINS and not is_origin(origin):
+                message = (
+                    f"{origin!r} is not an origin: write a scheme, a "
+                    "lowercase host and maybe a port other than the "
+                    "default, such as https://app.example.com"
+                )
+                raise ValueError(message)
+        return origins
+
+    @model_validator(mode="after")
+    def refuse_credentials_for_all_origins(self) -> Self:
+        """Refuse cookies for every origin: any site could then use them."""
+        if self.cors_allow_credentials and ALL_ORIGINS in (
+            self.cors_allowed_origins
+        ):
+            message = "CORS credentials need listed origins, not *"
+            raise ValueError(message)
+        return self
 
 
 @functools.cache

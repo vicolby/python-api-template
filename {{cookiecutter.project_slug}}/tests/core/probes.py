@@ -8,6 +8,7 @@ from loguru import logger
 from starlette.responses import StreamingResponse
 
 from app.main import create_app
+from tests.core.page_routes import router as page_router
 from tests.core.problem_routes import router as problem_router
 
 if TYPE_CHECKING:
@@ -69,13 +70,18 @@ def build_app() -> FastAPI:
     application.include_router(router)
     application.include_router(versioned)
     application.include_router(problem_router)
+    application.include_router(page_router)
     return application
 
 
-def serve() -> TestClient:
+def serve(root_path: str = "") -> TestClient:
     """Serve the app, answering failures instead of raising them.
 
     A test calls this itself, after asking for ``json_logs``: pytest swaps
     the stream that stderr is, between a fixture and the test.
     """
-    return TestClient(build_app(), raise_server_exceptions=False)
+    return TestClient(
+        build_app(),
+        root_path=root_path,
+        raise_server_exceptions=False,
+    )
