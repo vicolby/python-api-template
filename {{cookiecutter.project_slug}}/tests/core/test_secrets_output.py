@@ -11,7 +11,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 
 from app.db.engine import get_engine, get_session_factory
 from app.main import create_app
-from tests.core.secrets import DB_LOGIN, HEADERS, KEY, leaked
+from tests.core.secrets import DB_LOGIN, leaked
 from tests.core.traces import traced_client
 from tests.logs import flush_logs
 from tests.ports import free_port
@@ -26,11 +26,9 @@ READY = "/health/ready"
 def secret_environment(
     configure: Callable[[str, str], None],
 ) -> Iterator[None]:
-    """Set every secret in the environment, with a database that is down."""
+    """Set a database URL with a password, for a database that is down."""
     url = f"postgresql+psycopg://app:{DB_LOGIN}@127.0.0.1:{free_port()}/db"
     configure("DATABASE_URL", url)
-    configure("RATES_API_KEY", KEY)
-    configure("OTEL_HEADERS", HEADERS)
     yield
     for cache in (get_engine, get_session_factory):
         cache.cache_clear()

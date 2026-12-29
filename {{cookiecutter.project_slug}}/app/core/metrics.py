@@ -22,11 +22,7 @@ from opentelemetry.sdk.metrics.export import (
     PeriodicExportingMetricReader,
 )
 
-from app.core.telemetry import (
-    otlp_headers,
-    route_template,
-    service_resource,
-)
+from app.core.telemetry import route_template, service_resource
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -157,10 +153,7 @@ def configure_metrics(
         metric_readers=[
             reader
             or PeriodicExportingMetricReader(
-                OTLPMetricExporter(
-                    endpoint=settings.otel_metrics_endpoint,
-                    headers=otlp_headers(settings),
-                ),
+                OTLPMetricExporter(endpoint=settings.otel_metrics_endpoint),
             ),
         ],
     )
