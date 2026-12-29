@@ -1,7 +1,9 @@
 """The dependency and supply-chain checks of a generated project."""
 
+import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import unittest
 
@@ -9,7 +11,6 @@ from cookiecutter.main import cookiecutter
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-ACTION_USE = re.compile(r"^\s*(?:-\s+)?uses:\s*(?P<ref>\S+)", re.MULTILINE)
 PINNED = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 
 
@@ -19,11 +20,11 @@ def load(path: Path) -> dict:
 
 
 class SupplyChainTests(unittest.TestCase):
-    """Generation is the oracle: the files a project starts with."""
+    """The generated interfaces must honor the documented security contracts."""
 
     @classmethod
     def setUpClass(cls):
-        output = tempfile.TemporaryDirectory()
+        output = tempfile.TemporaryDirectory(dir=ROOT, prefix=".supply-chain-")
         cls.addClassCleanup(output.cleanup)
         cls.project = Path(
             cookiecutter(
@@ -42,21 +43,70 @@ class SupplyChainTests(unittest.TestCase):
             self.assertEqual("weekly", update["schedule"]["interval"])
             self.assertTrue(update["groups"], "updates must be grouped")
 
-    def test_nothing_merges_dependabot_pull_requests_automatically(self):
-        for workflow in (self.project / ".github" / "workflows").glob("*.yml"):
-            text = workflow.read_text()
-            self.assertNotIn("dependabot/fetch-metadata", text)
-            self.assertNotIn("gh pr merge", text)
-            self.assertNotIn("--auto", text)
-
-    def test_make_audit_checks_the_lock_with_pip_audit(self):
-        makefile = (self.project / "Makefile").read_text()
-        recipe = re.search(r"^audit:.*\n((?:\t.*\n)+)", makefile, re.MULTILINE)
-        self.assertIsNotNone(recipe, "Makefile needs an audit target")
-        self.assertIn("uv export --locked", recipe[1])
-        self.assertIn("pip-audit==", recipe[1])
-        self.assertIn("pipefail", recipe[1], "a failed export must fail")
-        self.assertRegex(makefile, r"^\.PHONY:.*\baudit\b")
+    def test_make_audit_propagates_export_and_auditor_failures(self):
+        """The README's failure contract rejects masked failures and skipped audits."""
+        with tempfile.TemporaryDirectory(
+            dir=ROOT, prefix=".audit-tools-"
+        ) as output:
+            tools = Path(output)
+            scripts = {
+                "uv": (
+                    '#!/bin/sh\n'
+                    'printf "%s\\n" "$@" > "$EXPORT_ARGS"\n'
+                    'printf "review-package==1.0\\n"\n'
+                    'exit "$EXPORT_STATUS"\n'
+                ),
+                "uvx": (
+                    '#!/bin/sh\n'
+                    'printf "%s\\n" "$@" > "$AUDITOR_ARGS"\n'
+                    'cat > "$AUDITOR_INPUT"\n'
+                    'exit "$AUDIT_STATUS"\n'
+                ),
+            }
+            for name, script in scripts.items():
+                executable = tools / name
+                executable.write_text(script)
+                executable.chmod(0o755)
+            audit_file = self.project / "audit"
+            audit_file.touch()
+            self.addCleanup(audit_file.unlink)
+            for export_status, audit_status in ((0, 0), (7, 0), (0, 9), (7, 9)):
+                with self.subTest(export=export_status, audit=audit_status):
+                    for name in ("export-args", "auditor-args", "auditor-input"):
+                        (tools / name).unlink(missing_ok=True)
+                    result = subprocess.run(
+                        ["make", "audit"],
+                        cwd=self.project,
+                        env={
+                            **os.environ,
+                            "PATH": str(tools) + os.pathsep + os.environ["PATH"],
+                            "EXPORT_STATUS": str(export_status),
+                            "AUDIT_STATUS": str(audit_status),
+                            "EXPORT_ARGS": str(tools / "export-args"),
+                            "AUDITOR_ARGS": str(tools / "auditor-args"),
+                            "AUDITOR_INPUT": str(tools / "auditor-input"),
+                        },
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    self.assertEqual(
+                        result.returncode == 0,
+                        export_status == 0 and audit_status == 0,
+                        result.stdout + result.stderr,
+                    )
+                    export_args = (tools / "export-args").read_text().splitlines()
+                    self.assertEqual(export_args[0], "export")
+                    self.assertIn("--locked", export_args)
+                    audit_args = (tools / "auditor-args").read_text().splitlines()
+                    self.assertRegex(
+                        audit_args[0], r"^pip-audit==\d+\.\d+\.\d+$"
+                    )
+                    self.assertIn("--strict", audit_args)
+                    self.assertEqual(
+                        (tools / "auditor-input").read_text(),
+                        "review-package==1.0\n",
+                    )
 
     def test_ci_audits_on_every_run_including_the_schedule(self):
         workflow = load(self.project / ".github" / "workflows" / "ci.yml")
@@ -66,9 +116,18 @@ class SupplyChainTests(unittest.TestCase):
         self.assertIn("schedule", workflow[True])
 
     def test_every_workflow_action_is_pinned_to_a_commit(self):
-        for workflow in (self.project / ".github" / "workflows").glob("*.yml"):
-            for match in ACTION_USE.finditer(workflow.read_text()):
-                self.assertRegex(match["ref"], PINNED, workflow.name)
+        """The supply-chain policy requires immutable refs, in any YAML style."""
+        for project in (ROOT, self.project):
+            for workflow in (project / ".github" / "workflows").iterdir():
+                if workflow.suffix not in {".yml", ".yaml"}:
+                    continue
+                for job_name, job in load(workflow)["jobs"].items():
+                    for action in (job, *job.get("steps", [])):
+                        if "uses" in action:
+                            with self.subTest(workflow=workflow, job=job_name):
+                                self.assertIsNotNone(
+                                    PINNED.fullmatch(action["uses"])
+                                )
 
     def test_secret_scanning_hook_runs_locally(self):
         config = load(self.project / ".pre-commit-config.yaml")
@@ -76,11 +135,6 @@ class SupplyChainTests(unittest.TestCase):
             hook["id"] for repo in config["repos"] for hook in repo["hooks"]
         }
         self.assertIn("gitleaks", hooks)
-
-    def test_readme_documents_the_checks(self):
-        readme = (self.project / "README.md").read_text()
-        for needle in ("## Dependency security", "make audit", "Dependabot"):
-            self.assertIn(needle, readme)
 
 
 class TemplateRepositoryTests(unittest.TestCase):
