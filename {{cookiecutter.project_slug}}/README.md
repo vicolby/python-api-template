@@ -13,14 +13,15 @@ git init && make install    # dependencies from uv.lock, plus the pre-commit hoo
 docker compose up -d --wait # PostgreSQL for local development
 make migrate                # apply the database migrations
 make run                    # http://127.0.0.1:8000/docs
-make check                  # lint, typecheck, test, june verify
+make check                  # lint, typecheck, test, fuzz, june verify
 ```
 
 | Target | Runs |
 | --- | --- |
 | `make lint` | `ruff check`, `ruff format --check`, `flake8` with every wemake-python-styleguide rule; `.flake8` raises one limit, `max-module-members` to 15, so that a `domain.py` may hold the pure functions of its module |
 | `make typecheck` | `mypy` in strict mode, with the returns and pydantic plugins |
-| `make test` | `pytest` with strict markers; the tests marked `docker` start PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running (`uv run pytest -m "not docker"` skips them) |
+| `make test` | `pytest` with strict markers, without the tests marked `fuzz`; the tests marked `docker` start PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running (`uv run pytest -m "not docker"` skips them) |
+| `make fuzz` | [Schemathesis](https://schemathesis.readthedocs.io/) generates requests from the OpenAPI document and sends them to the app, as described in [Fuzzing the API](#fuzzing-the-api) |
 | `make coverage` | Optional branch coverage report, with no coverage threshold |
 | `make mutate` | Optional [mutmut](https://github.com/boxed/mutmut) run: changes the pure functions in `domain.py` and lists the changes no test notices |
 | `make migrate` | `alembic upgrade head`: applies every database migration |
@@ -32,7 +33,7 @@ make check                  # lint, typecheck, test, june verify
 | `make june` | `june verify`, then judges this branch against the default branch |
 | `make format` | `ruff format` and `ruff check --fix` |
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main`, pull requests and merge groups, builds the image, and runs june on pull requests and merge groups. See [Dependency security](#dependency-security) for dependency audit coverage and local secret scanning.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and fuzz on pushes to `main`, pull requests and merge groups, builds the image, and runs june on pull requests and merge groups. See [Dependency security](#dependency-security) for dependency audit coverage and local secret scanning.
 
 ## Layout
 
@@ -198,7 +199,7 @@ Both carry three labels: `http.request.method`, `http.route` and `http.response.
 
 ## Database
 
-`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the async engine and `get_session`, a FastAPI dependency (`SessionDep`) giving each request its own `AsyncSession`. `probe.py` holds the bounded database readiness query. Pass that session to the repositories that need it, and commit in the code that owns the transaction: `OrderService` commits before it publishes. `create_db_engine` is the synchronous engine, for Alembic and the tests' setup code, and the application closes the connections when it shuts down. The pool and the timeouts of the async engine are described in [Health and shutdown](#health-and-shutdown). The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, and it defaults to the PostgreSQL that `docker-compose.yml` starts (driver `psycopg`). The database tests need no setup: they start their own PostgreSQL container (the fixtures are in `tests/postgres.py`), so Docker must be running, and the GitHub Actions runners have it. Each test gets a copy of a migrated database, and each module of such tests sets `pytestmark = pytest.mark.docker`. The async tests are marked `@pytest.mark.anyio`.
+`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the async engine and `get_session`, a FastAPI dependency (`SessionDep`) giving each request its own `AsyncSession`. `probe.py` holds the bounded database readiness query. Pass that session to the repositories that need it, and commit in the code that owns the transaction: `OrderService` commits before it publishes. `create_db_engine` is the synchronous engine, for Alembic and the tests' setup code, and the application closes the connections when it shuts down. The pool and the timeouts of the async engine are described in [Health and shutdown](#health-and-shutdown). The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, and it defaults to the PostgreSQL that `docker-compose.yml` starts (driver `psycopg`). The database tests need no setup: they start their own PostgreSQL container (the fixtures are in `tests/postgres.py`), so Docker must be running, and the GitHub Actions runners have it. Each test gets its own database, and the tests carry the `docker` marker, alongside `fuzz` for the API fuzz tests. The async tests are marked `@pytest.mark.anyio`.
 
 Alembic reads `Base.metadata` and the same URL. Define a model in a module's `orm.py` and import it from code the module's routes reach, so that importing `app.routes` registers it, then run `make migration m="add notes"`, review the new file in `alembic/versions/`, and `make migrate`. A test fails when the models differ from the migrations.
 
@@ -223,6 +224,24 @@ With `{{ cookiecutter.__env_prefix }}DEBUG=false` (the default), the handlers in
 The domain returns its failures as values, and its exceptions subclass those of the core: `UnknownPromoCodeError`, `InvalidCursorError` and `IdempotencyKeyReusedError` are `UnprocessableError`s, `InvalidTransitionError` a `ConflictError` and `OrderNotFoundError` a `NotFoundError`. A route that is given a failure raises it (`raise outcome.failure()`), and the handlers choose the status, so a route never maps a failure to a response. `RatesUnavailableError` is an `UnavailableError` (503) whose `detail` says only that the rates are unavailable, since its message may name the API's address: an exception whose message is not safe for the caller overrides `detail`. A failure answered with a status of 500 or more is logged with its type and its cause's, never with a message.
 
 Describe a route's failures in its `responses` with `problem_docs("No such order")` from `app/core/problems.py`, so that the OpenAPI document shows the problem schema, as `application/problem+json` (FastAPI also lists it as `application/json`). A route with path, query or body parameters lists its 422 this way too, with `problem_docs("The request is not valid")`, or FastAPI documents its own `HTTPValidationError`, which the API never answers. `ERROR01` fails a module that uses `HTTPException`, which would set an error shape of its own.
+
+## Fuzzing the API
+
+`tests/modules/test_openapi_fuzz.py` reads `/openapi.json` and uses [Schemathesis](https://schemathesis.readthedocs.io/) to generate requests for every operation under `/v1`: requests the document allows, and requests that break it, such as a wrong type, a missing field, a value out of range or a cursor longer than the schema permits. It sends them to the ASGI app in the process, without starting an HTTP server, on a migrated PostgreSQL that testcontainers starts, as the other database tests do, so Docker must be running. The exchange-rates API is stubbed. One database serves every operation, so that what one request placed, the next reads. Each response is checked against:
+
+- the document: the status is one the route lists, the headers and the body follow the schema, and the content type is the one listed;
+- the service: no request, valid or not, makes it answer a 5xx or raise an exception, and data that breaks the document is refused;
+- the [problem](#errors) shape: every failed response is an `application/problem+json` whose `status` is the response's status.
+
+The document alone cannot say which currencies the service quotes, which promo codes it knows, or which orders and cursors exist, so almost every generated request would be refused at once. `tests/modules/fuzz_steering.py` places a few orders first, and then, for requests that follow the document, swaps in what the service knows: a quoted currency, a known promo code, the id of a placed order, the cursor after it, an `Idempotency-Key` from a few that are used again, and one order in five exactly as the first was placed, with the same key, so that the key answers the same order. Other orders keep their generated prices, quantities and number of lines, and list requests keep their generated limits. It also gives some skus text the document allows but code may mishandle, such as an emoji, a right-to-left override or quoted SQL. Requests that break the document are not touched: they must be refused.
+
+Hypothesis uses deterministic generation (`derandomize=True`) with its example database disabled. `FUZZ_MAX_EXAMPLES` sets its fuzzing example budget for each operation: 50 by default when running `pytest` directly, or 500 with `make fuzz`, which CI runs. Schema examples, coverage cases and calls made while shrinking a failure are additional to this budget. The five-second Hypothesis deadline checks for slow examples after they finish; it is not a request timeout or a total runtime limit. Runtime depends on the schema, environment and any failures. For a deeper run, once in a while or before a release, raise the budget:
+
+```sh
+make fuzz FUZZ_MAX_EXAMPLES=5000
+```
+
+A failure prints the request that caused it as a `curl` command. Turn it into a test beside the others, fix the service or the document, and keep both. The check that valid data is accepted (`positive_data_acceptance`) is off: the document cannot say which cursors are cursors, and pydantic writes a `Decimal` as a number or a string that may be empty, which is wider than what the API takes, so a valid request is sometimes refused with a 422, which is documented. A new route under `/v1` is fuzzed as soon as it is in the document; a route that needs its own known values adds them in `fuzz_steering.py`. Authentication is not tested: the API has none.
 
 ## HTTP hardening
 

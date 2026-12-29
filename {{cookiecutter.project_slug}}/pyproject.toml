@@ -34,6 +34,7 @@ dev = [
   # The extra bounds mypy to the versions the returns mypy plugin supports.
   "returns[compatible-mypy]>=0.31.0",
   "ruff>=0.17.8",
+  "schemathesis>=4.36.5",
   "testcontainers[postgres]>=4.16.0",
   "wemake-python-styleguide>=1.9.1",
 ]
@@ -135,5 +136,8 @@ pytest_add_cli_args = ["-m", "not docker"]
 
 [tool.pytest.ini_options]
 addopts = ["--strict-markers"]
-markers = ["docker: starts PostgreSQL with testcontainers, so needs Docker"]
+markers = [
+  "docker: starts PostgreSQL with testcontainers, so needs Docker",
+  "fuzz: generates requests from the OpenAPI document, so is slower than the rest",
+]
 testpaths = ["tests"]

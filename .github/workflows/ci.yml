@@ -50,6 +50,8 @@ jobs:
         working-directory: ${{ runner.temp }}/out/my-service
       - run: make test
         working-directory: ${{ runner.temp }}/out/my-service
+      - run: make fuzz
+        working-directory: ${{ runner.temp }}/out/my-service
       - run: june verify
         working-directory: ${{ runner.temp }}/out/my-service
 
