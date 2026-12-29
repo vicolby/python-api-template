@@ -5,17 +5,19 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 
+from app.core import metrics, telemetry
 from app.core.config import get_settings
 from app.core.exception_handlers import EXCEPTION_HANDLERS
 from app.core.logs import configure_logging, drain_logging
 from app.core.middleware import RequestContextMiddleware
-from app.core.telemetry import configure_telemetry
 from app.db import engine, probe
 from app.routes import api_router
 from app.services.rates import close_exchange_rates
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+
+METRICS_SHUTDOWN_TIMEOUT = 5000
 
 
 @contextlib.asynccontextmanager
@@ -26,6 +28,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """
     async with contextlib.AsyncExitStack() as shutdown:
         shutdown.callback(drain_logging, get_settings())
+        if application.state.metrics_provider is not None:
+            shutdown.callback(
+                application.state.metrics_provider.shutdown,
+                timeout_millis=METRICS_SHUTDOWN_TIMEOUT,
+            )
         shutdown.push_async_callback(engine.dispose_engine)
         shutdown.push_async_callback(close_exchange_rates)
         database_probe = probe.DatabaseProbe()
@@ -35,7 +42,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    """Build the application from the settings, with logs and traces.
+    """Build the application from the settings, with logs, metrics, traces.
 
     Telemetry comes last, so that its span is open around the middleware.
     """
@@ -49,7 +56,11 @@ def create_app() -> FastAPI:
     )
     application.include_router(api_router)
     application.add_middleware(RequestContextMiddleware)
-    configure_telemetry(application, settings)
+    application.state.metrics_provider = metrics.configure_metrics(
+        application,
+        settings,
+    )
+    telemetry.configure_telemetry(application, settings)
     return application
 
 

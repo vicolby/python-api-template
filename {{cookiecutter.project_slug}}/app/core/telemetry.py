@@ -17,6 +17,11 @@ if TYPE_CHECKING:
     from app.core.config import Settings
 
 
+def service_resource(settings: Settings) -> Resource:
+    """Name the service, as every span and metric it exports says."""
+    return Resource.create({SERVICE_NAME: settings.app_name})
+
+
 def configure_telemetry(
     application: FastAPI,
     settings: Settings,
@@ -30,9 +35,7 @@ def configure_telemetry(
     """
     if not settings.otel_enabled:
         return None
-    provider = TracerProvider(
-        resource=Resource.create({SERVICE_NAME: settings.app_name}),
-    )
+    provider = TracerProvider(resource=service_resource(settings))
     provider.add_span_processor(
         BatchSpanProcessor(
             exporter or OTLPSpanExporter(endpoint=settings.otel_endpoint),

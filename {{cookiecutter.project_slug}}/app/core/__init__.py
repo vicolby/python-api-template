@@ -1,1 +1,1 @@
-"""Shared core: settings, logs, traces, events, schemas and service routes."""
+"""Shared core: settings, logs, telemetry, events, schemas and routes."""

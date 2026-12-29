@@ -10,6 +10,10 @@ POOL_TIMEOUT: Final = 10.0
 POOL_RECYCLE: Final = 1800
 STATEMENT_TIMEOUT: Final = 30.0
 READY_TIMEOUT: Final = 2.0
+RATES_CONNECT_TIMEOUT: Final = 2.0
+RATES_TIMEOUT: Final = 5.0
+RATES_ATTEMPTS: Final = 3
+RATES_BACKOFF: Final = 0.2
 
 
 class Settings(BaseSettings):
@@ -36,9 +40,20 @@ class Settings(BaseSettings):
 
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4318/v1/traces"
+    otel_metrics_endpoint: str = "http://localhost:4318/v1/metrics"
 
     rates_url: str = "https://api.frankfurter.dev"
-    rates_timeout: float = 5.0
+    # Seconds to open a connection to the rates API, and then to write to it,
+    # read from it or wait for a free connection, in each attempt.
+    rates_connect_timeout: float = Field(
+        default=RATES_CONNECT_TIMEOUT,
+        gt=0,
+    )
+    rates_timeout: float = Field(default=RATES_TIMEOUT, gt=0)
+    # Requests to the rates API for one rate, the first included.
+    rates_attempts: int = Field(default=RATES_ATTEMPTS, ge=1)
+    # Base delay and maximum additive jitter; see app/services/retry.py.
+    rates_backoff: float = Field(default=RATES_BACKOFF, gt=0)
 
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://postgres:postgres@localhost:5432/postgres",
