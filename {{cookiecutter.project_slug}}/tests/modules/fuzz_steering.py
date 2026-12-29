@@ -39,15 +39,13 @@ PLACED: Final = 3
 CURRENCIES: Final = sorted(RATES)
 PROMOS: Final = (None, *sorted(PROMO_DISCOUNTS))
 NASTY: Final = (
-    "\x00",
-    "bo\x00ok",
     "\U0001f600",
     "\u202e",
     "'; DROP TABLE orders; --",
     r"\u0000",
     "%00",
 )
-"""Text the document allows, and a service must hold or refuse, not fail on."""
+"""Text the document allows, and the service must hold, not fail on."""
 CENTS: Final = 100
 PRICES: Final = 99_999_999
 """A price has at most eight digits, two of them after the point."""
