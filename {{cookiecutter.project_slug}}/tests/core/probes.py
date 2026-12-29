@@ -52,10 +52,22 @@ def stream() -> StreamingResponse:
     return StreamingResponse(crash_stream())
 
 
+versioned_things = APIRouter(prefix="/things")
+versioned = APIRouter(prefix="/v1")
+versioned.include_router(versioned_things)
+
+
+@versioned_things.get("/{thing_id}")
+def read_versioned_thing(thing_id: int) -> dict[str, int]:
+    """Answer the thing, from a router included under a version."""
+    return {"id": thing_id}
+
+
 def build_app() -> FastAPI:
     """Build the real app, with the routes of this module."""
     application = create_app()
     application.include_router(router)
+    application.include_router(versioned)
     application.include_router(problem_router)
     return application
 

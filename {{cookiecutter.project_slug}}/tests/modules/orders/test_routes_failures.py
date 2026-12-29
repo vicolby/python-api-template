@@ -104,7 +104,7 @@ def test_invalid_order_answers_unprocessable(
 
 def test_missing_fields_answer_unprocessable(api: TestClient) -> None:
     """An empty body fails schema validation."""
-    response = api.post("/orders", json={})
+    response = api.post("/v1/orders", json={})
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
 

@@ -22,7 +22,7 @@ from opentelemetry.sdk.metrics.export import (
     PeriodicExportingMetricReader,
 )
 
-from app.core.telemetry import service_resource
+from app.core.telemetry import route_template, service_resource
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -80,7 +80,7 @@ def labels_of(scope: Scope, status: int) -> dict[str, Any]:
         ),
         "http.response.status_code": status,
     }
-    route = getattr(scope.get("route"), "path", None)
+    route = route_template(scope)
     if route is not None:
         labels["http.route"] = route
     return labels

@@ -1,6 +1,6 @@
 """Tracing with OpenTelemetry, exported over OTLP when enabled."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
     OTLPSpanExporter,
@@ -13,13 +13,34 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 if TYPE_CHECKING:
     from fastapi import FastAPI
     from opentelemetry.sdk.trace.export import SpanExporter
+    from starlette.types import Scope
 
     from app.core.config import Settings
+
+FASTAPI_KEY: Final = "fastapi"
+CONTEXT_KEY: Final = "effective_route_context"
 
 
 def service_resource(settings: Settings) -> Resource:
     """Name the service, as every span and metric it exports says."""
     return Resource.create({SERVICE_NAME: settings.app_name})
+
+
+def route_template(scope: Scope) -> str | None:
+    """Name the route that matched a request, by its whole path template.
+
+    ``scope["route"].path`` is the path the route was declared with: a router
+    included under a prefix, such as ``/v1``, does not add it there. FastAPI
+    puts the whole template, ``/v1/orders/{order_id}``, in the effective route
+    context of the request. Logs and metrics name a request by it, so that a
+    version, like an id, never makes two routes of one. ``None`` means that no
+    route matched.
+    """
+    context = scope.get(FASTAPI_KEY, {}).get(CONTEXT_KEY)
+    path = getattr(context, "path", None)
+    if path is None:
+        path = getattr(scope.get("route"), "path", None)
+    return path if isinstance(path, str) else None
 
 
 def configure_telemetry(

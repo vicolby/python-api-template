@@ -18,7 +18,7 @@ make check                  # lint, typecheck, test, june verify
 
 | Target | Runs |
 | --- | --- |
-| `make lint` | `ruff check`, `ruff format --check`, `flake8` with every wemake-python-styleguide rule |
+| `make lint` | `ruff check`, `ruff format --check`, `flake8` with every wemake-python-styleguide rule; `.flake8` raises one limit, `max-module-members` to 15, so that a `domain.py` may hold the pure functions of its module |
 | `make typecheck` | `mypy` in strict mode, with the returns and pydantic plugins |
 | `make test` | `pytest` with strict markers; the tests marked `docker` start PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running (`uv run pytest -m "not docker"` skips them) |
 | `make coverage` | Optional branch coverage report, with no coverage threshold |
@@ -38,7 +38,7 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main
 ```text
 app/
 ├── main.py                  # create_app() and the ASGI app
-├── routes.py                # registers every router
+├── routes.py                # registers every router: the API under /v1, health at /health
 ├── hub.py                   # MessageHub: awaits each event's handlers
 ├── core/                    # shared: settings, logs, request ids and access log, metrics, traces, events, base schemas, problem details and their handlers, health routes
 ├── db/                      # SQLAlchemy base, mixins, async engine, sessions and readiness probe
@@ -78,15 +78,54 @@ tests/                       # mirrors app/
 
 | Request | Does |
 | --- | --- |
-| `POST /orders` with `{"items": [{"sku": "book", "unit_price": "19.99", "quantity": 2}], "customer_currency": "EUR", "promo_code": "WELCOME10"}` | Places the order (HTTP 201), priced in dollars with its discount and tax, with the total converted at the exchange rate of the moment. An unknown promo code or currency is HTTP 422, and a rates API that stays unreachable, after the retries described in [Pure logic and IO](#pure-logic-and-io), is HTTP 503, both as [problems](#errors) |
-| `GET /orders/{id}` | Answers the order as it was placed: the rate is stored with it, so reading never calls the rates API. HTTP 404, as a problem, for an unknown id |
-| `PUT /orders/{id}/status` with `{"status": "paid"}` | Moves the order to `new`, `paid`, `shipped` or `cancelled` if the state machine allows (HTTP 409, as a problem, if not) |
+| `POST /v1/orders` with `{"items": [{"sku": "book", "unit_price": "19.99", "quantity": 2}], "customer_currency": "EUR", "promo_code": "WELCOME10"}` | Places the order (HTTP 201), priced in dollars with its discount and tax, with the total converted at the exchange rate of the moment. An unknown promo code or currency is HTTP 422, and a rates API that stays unreachable, after the retries described in [Pure logic and IO](#pure-logic-and-io), is HTTP 503, both as [problems](#errors). With an `Idempotency-Key` header, repeating the request places no second order, as described in [Idempotency keys](#idempotency-keys) |
+| `GET /v1/orders/{id}` | Answers the order as it was placed: the rate is stored with it, so reading never calls the rates API. HTTP 404, as a problem, for an unknown id |
+| `PUT /v1/orders/{id}/status` with `{"status": "paid"}` | Moves the order to `new`, `paid`, `shipped` or `cancelled` if the state machine allows (HTTP 409, as a problem, if not) |
+| `GET /v1/orders?limit=20&cursor=...` | Answers a page of orders and the cursor of the next, as described in [Pagination](#pagination) |
 
 `domain.py` holds the rules: `price` takes the promo code's share off the subtotal, then charges 8% tax on the rest, rounding to cents with halves up, and `next_status` allows new to paid or cancelled and paid to shipped or cancelled, so nothing leaves shipped or cancelled and nothing goes back to new. Amounts are rounded to two decimals in every currency, so a currency without minor units, such as JPY, still shows cents. `service.py` gets the rate from `app/services/rates.py`, calls the domain, stores the order through `repository.py` and publishes `OrderCreated` or `OrderStatusChanged`. The orders API has no authentication or ownership checks, so any caller can read and change any order: a real service must add access control before it serves real customers. The only sample promo code is `WELCOME10`, matched exactly, and currency codes must be three uppercase letters. Amounts are `Decimal`, and the API writes them as strings; the API's `items` are the `lines` of the Python code, because wemake-python-styleguide forbids the name `items`.
 
 The `notifications` module reacts to those events with loguru records produced by the functions in `app/modules/notifications/handlers.py` that the hub calls. It stores no data and exposes no HTTP endpoints. The two modules never import each other.
 
-A new module is a copy of `orders/` and its tests, registered in `app/routes.py`, with a `repository.py` if it stores data. Generic modules shared across projects, such as `auth` or `users`, may sit directly in `app/` with the same files and tests in `tests/<module>/`. Modules may use either `service.py` or `services.py`. Shared packages may include `core/`, `db/`, `extensions/`, `services/` and `utils/`; `config.py` and `exceptions.py` may sit directly in `app/`.
+A new module is a copy of `orders/` and its tests, registered in `v1_router` in `app/routes.py`, with a `repository.py` if it stores data. Generic modules shared across projects, such as `auth` or `users`, may sit directly in `app/` with the same files and tests in `tests/<module>/`. Modules may use either `service.py` or `services.py`. Shared packages may include `core/`, `db/`, `extensions/`, `services/` and `utils/`; `config.py` and `exceptions.py` may sit directly in `app/`.
+
+## Versioning, pagination and idempotency
+
+### Versioning
+
+The API lives under `/v1`: `app/routes.py` includes the routers of the modules in `v1_router`, whose prefix is `API_V1_PREFIX`, so the orders are at `/v1/orders`. Nothing answers the unversioned `/orders`. The health routes stay at `/health/live` and `/health/ready`: a platform probes them, and they are no part of the API a caller depends on. A breaking change adds a `v2_router` next to `v1_router`, with its own routes, and keeps `/v1` running until its callers have moved. The version is part of every route template in the access log and the metrics, so a version never shares a series with another.
+
+### Pagination
+
+`GET /v1/orders` lists orders in pages, by cursor:
+
+| Query parameter | Meaning |
+| --- | --- |
+| `limit` | How many orders at most: 1 to 100, 20 by default (`DEFAULT_LIMIT` and `MAX_LIMIT` in `domain.py`). Anything else is a 422 problem |
+| `cursor` | The `next_cursor` of the previous page. A text this API did not give out is a 422 problem |
+
+```json
+{"orders": [{"id": "0197...", "status": "new", "...": "..."}], "next_cursor": "AZaPPhwqez2OT1prfI2eDw"}
+```
+
+Orders come by id, ascending, and the ids are UUIDs of version 7, which start with the time, so that is also the order they were placed in. The order is total and never changes, so a page is stable: an order placed while a caller reads is last, and no page is skipped or repeated. `next_cursor` is `null` on the last page. A cursor is opaque to callers (it is the id of the last order shown, in URL-safe base64), and `encode_cursor` and `decode_cursor` in `domain.py` are the only code that knows its format. `service.py` fetches one order more than the page holds, and `paginate` uses it to tell whether the page is the last. The query is `WHERE id > :cursor ORDER BY id LIMIT :n`, which the primary key serves. Filtering and sorting are not offered: a cursor only works with the order it was made for.
+
+### Idempotency keys
+
+`POST /v1/orders` accepts an `Idempotency-Key` header: 1 to 255 visible ASCII characters, such as a UUID the client made for the checkout. The header is optional, and a request without it always places an order.
+
+| Request | Answers |
+| --- | --- |
+| A key nobody used | Places the order, as without a key, and keeps the key with it |
+| The same key and the same request | HTTP 201 with the order the key placed, as the order is now, and places none: no second order, no second `OrderCreated`, and no call to the rates API |
+| The same key and another request | HTTP 422, as a problem: `The Idempotency-Key was used with a different request.` |
+| A request that fails, such as an unknown promo code | Its own failure, and the key stays free for the corrected request |
+
+The same request means the same order whatever the spelling of its JSON: `domain.fingerprint` hashes the lines, the currency and the promo code, with each price written the same (`19.9` and `19.90` are one), so the key table keeps a SHA-256 and never the request. Its format must not change while keys are stored: a test pins it.
+
+The keys are in the `order_idempotency_keys` table, which the Alembic migration `create_order_idempotency_keys` makes: one row for each keyed order, with the key under a unique constraint (`uq_order_idempotency_keys_key`), the fingerprint, and the order it placed, whose row is written in the same transaction. Two requests with one key at the same time cannot both place an order: the service takes a transaction advisory lock on the key (`pg_advisory_xact_lock`) before it looks the key up, so the second waits for the first to commit and then finds its order, and the unique constraint is the safety net below it. The lock is held while the first request asks the rates API, so a duplicate waits for at most that long and the statement timeout.
+
+Keys never expire, and nothing deletes them: there is no cleanup job. The table grows by one small row for each keyed order, and `created_at` lets an operator keep it to a window with a plain `DELETE FROM order_idempotency_keys WHERE created_at < now() - interval '30 days'`: after that, the key places a new order, so choose a window longer than any client retries. The keys are global, because the orders API has no authentication to scope them to a caller.
 
 ## Pure logic and IO
 
@@ -122,7 +161,7 @@ To react to an event from another module, write an `async` function in your `han
 `{{ cookiecutter.__env_prefix }}LOG_FORMAT` chooses the layout: `text` (the default) is a readable line followed by a traceback when present, and `json` is one JSON object per line for production:
 
 ```json
-{"service": "My Service", "environment": "production", "version": "1.4.0", "request_id": "5b1c0f0e6c3a4d9b8e2f7a1d4c6b9e30", "method": "GET", "route": "/orders/{order_id}", "status": 200, "duration_ms": 3.42, "trace_id": "0af7651916cd43dd8448eb211c80319c", "span_id": "b7ad6b7169203331", "timestamp": "2026-12-28T12:00:00.123+00:00", "level": "INFO", "message": "GET /orders/{order_id} 200", "logger": "app.core.middleware", "function": "log_access", "line": 117}
+{"service": "My Service", "environment": "production", "version": "1.4.0", "request_id": "5b1c0f0e6c3a4d9b8e2f7a1d4c6b9e30", "method": "GET", "route": "/v1/orders/{order_id}", "status": 200, "duration_ms": 3.42, "trace_id": "0af7651916cd43dd8448eb211c80319c", "span_id": "b7ad6b7169203331", "timestamp": "2026-12-28T12:00:00.123+00:00", "level": "INFO", "message": "GET /v1/orders/{order_id} 200", "logger": "app.core.middleware", "function": "log_access", "line": 117}
 ```
 
 Both formats emit `service`, `environment` and `version` on every record. Text access records also emit `method`, `route`, `status` and `duration_ms` as named fields.
@@ -139,7 +178,7 @@ The JSON fields are:
 
 `RequestContextMiddleware` (`app/core/middleware.py`) takes the `X-Request-ID` of the request, or makes one, and binds it to records inside its context with `logger.contextualize`. Responses sent through the middleware carry the `X-Request-ID` header. A value that is not 1 to 128 letters, digits, dots, dashes or underscores is replaced, so a caller cannot forge log lines. A crash is logged by the middleware with its traceback and request id, then re-raised. The framework renders HTTP 500: a generic problem (see [Errors](#errors)), or its debug traceback when `{{ cookiecutter.__env_prefix }}DEBUG=true`. Those framework error responses bypass the middleware's response wrapper and carry no request-id header. If a streaming response has already started, its existing status and header remain. The middleware's exception record still carries the request id in both cases.
 
-The same middleware logs one access record per request: `method`, the route template (`/orders/{order_id}`, never the raw path), `status` and `duration_ms`. A crash before response start is logged with status 500; a crash after response start keeps the status already sent. A path that matches no route has `"route": null`. Request and response bodies, headers, query strings and raw paths are never logged, and tracebacks never show variable values (`diagnose=False`). SQLAlchemy statement errors show only their exception type and stack locations in both formats, omitting messages and chains because PostgreSQL diagnostics can contain request values. Both database engines also hide bound SQL parameters. Uvicorn's own access log is off, so a request is not logged twice: `make run` passes `--no-access-log`, and `configure_logging` silences the `uvicorn.access` logger even when the server starts without that flag.
+The same middleware logs one access record per request: `method`, the route template (`/v1/orders/{order_id}`, with its version and never the raw path), `status` and `duration_ms`. A crash before response start is logged with status 500; a crash after response start keeps the status already sent. A path that matches no route has `"route": null`. Request and response bodies, headers, query strings and raw paths are never logged, and tracebacks never show variable values (`diagnose=False`). SQLAlchemy statement errors show only their exception type and stack locations in both formats, omitting messages and chains because PostgreSQL diagnostics can contain request values. Both database engines also hide bound SQL parameters. Uvicorn's own access log is off, so a request is not logged twice: `make run` passes `--no-access-log`, and `configure_logging` silences the `uvicorn.access` logger even when the server starts without that flag.
 
 Set `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true` to trace every request with OpenTelemetry and export the spans over OTLP/HTTP to `{{ cookiecutter.__env_prefix }}OTEL_ENDPOINT` (default `http://localhost:4318/v1/traces`). Telemetry is configured last in `create_app()`, so its span is open around the middleware and the access record carries the trace ids. Crashes propagate through the instrumentation, which records the exception event and error status on the server span. Shipping logs to a collector is left to the platform that runs the service, which reads stderr.
 
@@ -154,7 +193,7 @@ With the same `{{ cookiecutter.__env_prefix }}OTEL_ENABLED=true`, `app/core/metr
 | `http.server.requests` | a counter of requests, in `{request}` | the rate of requests, and the errors: those with a `http.response.status_code` of 500 or more, over all of them |
 | `http.server.request.duration` | a histogram of seconds, with the buckets OpenTelemetry advises for requests (5 ms to 10 s) | the duration: its percentiles, and its count, which is the same as the counter's |
 
-Both carry three labels: `http.request.method`, `http.route` and `http.response.status_code`. The route is the template of the path, such as `/orders/{order_id}`, never the raw path, so what callers put in a path, ids and queries included, cannot make a new series; a path that matches no route has no `http.route`, so unmatched paths share a series for each method and status, and a method that is not a standard one is `_OTHER`. A crash before the response starts counts as a 500. The metrics carry the service name, as the spans do. The middleware is added before telemetry, inside the span of the request, and `app/core/metrics.py` is on the list of files `DOMAIN01` keeps `domain.py` from importing.
+Both carry three labels: `http.request.method`, `http.route` and `http.response.status_code`. The route is the template of the path, such as `/v1/orders/{order_id}`, with the prefixes of the routers it was included under (`route_template` in `app/core/telemetry.py` reads them from FastAPI) and never the raw path, so what callers put in a path, ids and queries included, cannot make a new series; a path that matches no route has no `http.route`, so unmatched paths share a series for each method and status, and a method that is not a standard one is `_OTHER`. A crash before the response starts counts as a 500. The metrics carry the service name, as the spans do. The middleware is added before telemetry, inside the span of the request, and `app/core/metrics.py` is on the list of files `DOMAIN01` keeps `domain.py` from importing.
 
 ## Database
 
@@ -179,7 +218,7 @@ With `{{ cookiecutter.__env_prefix }}DEBUG=false` (the default), the handlers in
 | An error of the framework, such as an unknown path or a wrong method | its own, such as 404 or 405, with its headers | none |
 | Any other exception | 500 | `The service failed to handle the request.`: no exception name, message or traceback. The middleware logged the exception with its request id |
 
-The domain returns its failures as values, and its exceptions subclass those of the core: `UnknownPromoCodeError` is an `UnprocessableError`, `InvalidTransitionError` a `ConflictError` and `OrderNotFoundError` a `NotFoundError`. A route that is given a failure raises it (`raise outcome.failure()`), and the handlers choose the status, so a route never maps a failure to a response. `RatesUnavailableError` is an `UnavailableError` (503) whose `detail` says only that the rates are unavailable, since its message may name the API's address: an exception whose message is not safe for the caller overrides `detail`. A failure answered with a status of 500 or more is logged with its type and its cause's, never with a message.
+The domain returns its failures as values, and its exceptions subclass those of the core: `UnknownPromoCodeError`, `InvalidCursorError` and `IdempotencyKeyReusedError` are `UnprocessableError`s, `InvalidTransitionError` a `ConflictError` and `OrderNotFoundError` a `NotFoundError`. A route that is given a failure raises it (`raise outcome.failure()`), and the handlers choose the status, so a route never maps a failure to a response. `RatesUnavailableError` is an `UnavailableError` (503) whose `detail` says only that the rates are unavailable, since its message may name the API's address: an exception whose message is not safe for the caller overrides `detail`. A failure answered with a status of 500 or more is logged with its type and its cause's, never with a message.
 
 Describe a route's failures in its `responses` with `problem_docs("No such order")` from `app/core/problems.py`, so that the OpenAPI document shows the problem schema, as `application/problem+json` (FastAPI also lists it as `application/json`). A route with path, query or body parameters lists its 422 this way too, with `problem_docs("The request is not valid")`, or FastAPI documents its own `HTTPValidationError`, which the API never answers. `ERROR01` fails a module that uses `HTTPException`, which would set an error shape of its own.
 

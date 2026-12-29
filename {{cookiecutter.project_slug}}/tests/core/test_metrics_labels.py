@@ -40,6 +40,15 @@ def test_requests_are_counted_by_route_template(measured: Measured) -> None:
     }
 
 
+def test_the_route_label_names_the_version(measured: Measured) -> None:
+    """A router included under ``/v1`` is labelled with the prefix."""
+    measured.client.get("/v1/things/1")
+
+    assert measured.counts() == {
+        (GET, "/v1/things/{thing_id}", HTTPStatus.OK): 1,
+    }
+
+
 def test_labels_hold_no_path_and_no_id(measured: Measured) -> None:
     """Raw paths, ids, queries and hosts never become labels."""
     measured.client.get("/things/424242?token=secret-query")

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 RATES: Final = MappingProxyType({"EUR": 0.9, "JPY": 150.0})
 """The price of one US dollar in each currency the stub quotes."""
-ORDERS: Final = "/orders"
+ORDERS: Final = "/v1/orders"
 ID: Final = "id"
 
 
@@ -80,16 +80,35 @@ class Shop:
         books = {"sku": "book", "unit_price": "19.99", "quantity": 2}
         return {"items": [books], "customer_currency": "EUR"} | changes
 
-    def post(self, **changes: object) -> httpx2.Response:
-        """Ask for the order to be placed."""
-        return self.api.post(ORDERS, json=self.order(**changes))
+    def post(
+        self,
+        *,
+        key: str | None = None,
+        **changes: object,
+    ) -> httpx2.Response:
+        """Ask for the order to be placed, with an idempotency key if given."""
+        headers = {} if key is None else {"Idempotency-Key": key}
+        return self.api.post(
+            ORDERS,
+            json=self.order(**changes),
+            headers=headers,
+        )
 
-    def place(self, **changes: object) -> dict[str, Any]:
+    def place(
+        self,
+        *,
+        key: str | None = None,
+        **changes: object,
+    ) -> dict[str, Any]:
         """Place the order, expecting it to be created, and answer its JSON."""
-        response = self.post(**changes)
+        response = self.post(key=key, **changes)
         assert response.status_code == HTTPStatus.CREATED
         created: dict[str, Any] = response.json()
         return created
+
+    def page(self, **query: str | int) -> httpx2.Response:
+        """Ask for a page of orders, with the query parameters given."""
+        return self.api.get(ORDERS, params=query)
 
     def read(self, order_id: str) -> httpx2.Response:
         """Ask for the order."""

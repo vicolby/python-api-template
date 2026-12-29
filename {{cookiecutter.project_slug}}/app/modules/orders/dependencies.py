@@ -6,7 +6,7 @@ from fastapi import Depends
 
 from app.db.engine import SessionDep
 from app.hub import MessageHub
-from app.modules.orders.repository import OrderRepository
+from app.modules.orders.repository import IdempotencyKeys, OrderRepository
 from app.modules.orders.service import OrderService
 from app.services.rates import ExchangeRates, get_exchange_rates
 
@@ -18,6 +18,7 @@ def get_service(
     """Build the service on the request's session, announcing on the hub."""
     return OrderService(
         repository=OrderRepository(session),
+        keys=IdempotencyKeys(session),
         rates=rates,
         publish=MessageHub.publish,
     )
