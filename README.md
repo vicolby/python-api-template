@@ -40,6 +40,7 @@ my-service/
 │   │   ├── exception_handlers.py  # answers every failure as a problem
 │   │   ├── exceptions.py  # failures with an HTTP status: not found, conflict, ...
 │   │   ├── logs.py  # loguru setup: text or JSON, request and trace ids
+│   │   ├── metrics.py  # request metrics (count, errors, duration), exported over OTLP
 │   │   ├── middleware.py  # request ids and the access log
 │   │   ├── problems.py  # problem details responses, RFC 9457
 │   │   ├── routes.py  # liveness and readiness
@@ -77,7 +78,8 @@ my-service/
 │   ├── routes.py  # registers every router
 │   └── services/  # clients of external services
 │       ├── __init__.py
-│       └── rates.py  # exchange-rates API client, on httpx
+│       ├── rates.py  # exchange-rates API client, on httpx, with timeouts and retries
+│       └── retry.py  # when and how a client asks again, on tenacity
 ├── docker-compose.yml  # PostgreSQL for local development
 ├── pyproject.toml  # dependencies, ruff, mypy and pytest settings
 ├── tests/  # mirrors app/
@@ -86,6 +88,7 @@ my-service/
 │   ├── core/
 │   │   ├── __init__.py
 │   │   ├── conftest.py
+│   │   ├── measured.py  # the app with its metrics read from memory
 │   │   ├── probes.py  # the app with routes that log and fail
 │   │   ├── problem_routes.py  # routes that fail as the modules do
 │   │   ├── test_access_log.py
@@ -97,6 +100,8 @@ my-service/
 │   │   ├── test_logs_delivery.py
 │   │   ├── test_logs_json.py
 │   │   ├── test_logs_text.py
+│   │   ├── test_metrics.py
+│   │   ├── test_metrics_labels.py  # route templates, never raw paths
 │   │   ├── test_middleware.py
 │   │   ├── test_routes.py
 │   │   ├── test_routes_database.py  # readiness follows a real database
@@ -142,8 +147,13 @@ my-service/
 │   ├── problems.py  # the problem a failed request answers, for the tests
 │   ├── services/
 │   │   ├── __init__.py
+│   │   ├── rates_api.py  # a scripted rates API on httpx.MockTransport that never sleeps
 │   │   ├── test_rates.py
-│   │   └── test_rates_problems.py
+│   │   ├── test_rates_backoff.py
+│   │   ├── test_rates_final.py  # 4xx and nonsense are not retried
+│   │   ├── test_rates_problems.py
+│   │   ├── test_rates_retries.py
+│   │   └── test_rates_settings.py
 │   ├── test_hub.py
 │   ├── test_lifespan.py  # a stopped app leaves no connection open
 │   ├── test_main.py
@@ -161,9 +171,9 @@ my-service/
 - **A worked example, `orders`**: an order of items priced in USD and shown in the customer's currency, with `POST /orders`, `GET /orders/{id}` and `PUT /orders/{id}/status`. Its `domain.py` computes the total, discount and tax and holds the status state machine; its `repository.py` keeps orders in PostgreSQL; its service converts the total with a client of an exchange-rates API in `app/services/`.
 - **Pure logic apart from IO**: independently testable domain functions with june boundary checks. The [generated README]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) explains module responsibilities, external-service clients and dependency wiring.
 - **A message hub** (`app/hub.py`) that awaits the asynchronous handlers in each module's `handlers.py` for every event a service publishes, so modules never import each other: `orders` publishes `OrderCreated` and `OrderStatusChanged`, and the small `notifications` module logs a message for each event. Handlers run sequentially in registry order, and their exceptions are logged without failing the publisher. Services are frozen, slotted dataclasses.
-- **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`. See the [generated README]({{cookiecutter.project_slug}}/README.md#logs-and-traces) for output formats, settings, request and trace correlation, access logging and exception handling.
+- **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`, with request metrics. See the [generated README]({{cookiecutter.project_slug}}/README.md#logs-and-traces) for output formats, settings, request and trace correlation, access logging and exception handling.
 - **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine with a bounded pool and a statement timeout, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
-- **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), and [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors). See the generated README for configuration and behavior.
+- **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors), [request metrics]({{cookiecutter.project_slug}}/README.md#metrics) (count, errors and duration by route template, over OpenTelemetry) and an [external client with timeouts and retries]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) (exponential backoff with jitter on [tenacity](https://tenacity.readthedocs.io/), a 503 when the service stays down). See the generated README for configuration and behavior.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
 - **[wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)** with every rule on and no ignores.

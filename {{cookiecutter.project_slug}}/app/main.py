@@ -5,11 +5,11 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 
+from app.core import metrics, telemetry
 from app.core.config import get_settings
 from app.core.exception_handlers import EXCEPTION_HANDLERS
 from app.core.logs import configure_logging, drain_logging
 from app.core.middleware import RequestContextMiddleware
-from app.core.telemetry import configure_telemetry
 from app.db import engine, probe
 from app.routes import api_router
 from app.services.rates import close_exchange_rates
@@ -35,7 +35,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    """Build the application from the settings, with logs and traces.
+    """Build the application from the settings, with logs, metrics, traces.
 
     Telemetry comes last, so that its span is open around the middleware.
     """
@@ -49,7 +49,8 @@ def create_app() -> FastAPI:
     )
     application.include_router(api_router)
     application.add_middleware(RequestContextMiddleware)
-    configure_telemetry(application, settings)
+    metrics.configure_metrics(application, settings)
+    telemetry.configure_telemetry(application, settings)
     return application
 
 

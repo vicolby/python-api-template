@@ -13,4 +13,4 @@ def test_detail_names_the_currency_only() -> None:
     assert unknown.detail == "Unknown currency: XXX"
     assert unavailable.detail == "Exchange rates are unavailable"
     assert unknown.status == HTTPStatus.UNPROCESSABLE_CONTENT
-    assert unavailable.status == HTTPStatus.BAD_GATEWAY
+    assert unavailable.status == HTTPStatus.SERVICE_UNAVAILABLE

@@ -26,7 +26,9 @@ INVALID_REQUEST = problem_docs("The request is not valid")
         HTTPStatus.UNPROCESSABLE_CONTENT: problem_docs(
             "Unknown promo code or currency, or an invalid order",
         ),
-        HTTPStatus.BAD_GATEWAY: problem_docs("Exchange rates unavailable"),
+        HTTPStatus.SERVICE_UNAVAILABLE: problem_docs(
+            "Exchange rates unavailable",
+        ),
     },
 )
 async def create_order(

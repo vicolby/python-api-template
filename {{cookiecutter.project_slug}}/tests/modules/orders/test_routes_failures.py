@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING, Any
 import httpx
 import pytest
 
-from app.services.rates import ExchangeRates, get_exchange_rates
+from app.services.rates import get_exchange_rates
 from tests.problems import PROBLEM, problem
+from tests.services.rates_api import Api
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -52,25 +53,20 @@ def test_unknown_currency_answers_unprocessable(shop: Shop) -> None:
     )
 
 
-def test_unavailable_rates_answer_bad_gateway(
+def test_unavailable_rates_answer_unavailable(
     application: FastAPI,
     shop: Shop,
 ) -> None:
-    """When the rates API fails, the customer is told, and nothing is kept."""
-    failing = httpx.MockTransport(
-        lambda _: httpx.Response(HTTPStatus.SERVICE_UNAVAILABLE),
-    )
-    application.dependency_overrides[get_exchange_rates] = lambda: (
-        ExchangeRates(
-            httpx.AsyncClient(transport=failing, base_url="https://rates.test"),
-        )
-    )
+    """While the rates API fails, the customer is told, and nothing is kept."""
+    api = Api.answering(httpx.Response(HTTPStatus.SERVICE_UNAVAILABLE))
+    rates = api.client()
+    application.dependency_overrides[get_exchange_rates] = lambda: rates
 
     response = shop.post()
 
-    assert response.status_code == HTTPStatus.BAD_GATEWAY
+    assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
     assert response.json() == problem(
-        HTTPStatus.BAD_GATEWAY,
+        HTTPStatus.SERVICE_UNAVAILABLE,
         "Exchange rates are unavailable",
     )
 
