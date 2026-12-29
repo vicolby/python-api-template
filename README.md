@@ -111,7 +111,7 @@ my-service/
 │   │   ├── test_exception_handlers.py
 │   │   ├── test_hsts.py  # on by default, its age, and off
 │   │   ├── test_limiter.py  # counts, windows, bound and eviction of the store
-│   │   ├── test_limiter_clients.py  # addresses, IPv6 networks and proxy headers
+│   │   ├── test_limiter_clients.py  # addresses, IPv4-mapped IPv6 and proxy headers
 │   │   ├── test_limiter_properties.py  # hypothesis: bounded memory, never over the limit
 │   │   ├── test_logs.py
 │   │   ├── test_logs_context.py
@@ -122,7 +122,7 @@ my-service/
 │   │   ├── test_metrics_labels.py  # route templates, never raw paths
 │   │   ├── test_metrics_shutdown.py  # pending metrics export on shutdown
 │   │   ├── test_middleware.py
-│   │   ├── test_rate_limit.py  # headers, 429 problems, Retry-After
+│   │   ├── test_rate_limit.py  # 429 problems and Retry-After
 │   │   ├── test_rate_limit_app.py  # the real app: off by default, variables, hardening
 │   │   ├── test_rate_limit_health.py  # health routes are never limited
 │   │   ├── test_rate_limit_proxy.py  # clients, the trusted header, forged addresses
