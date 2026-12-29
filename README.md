@@ -16,14 +16,14 @@ my-service/
 ├── .github/
 │   ├── dependabot.yml  # weekly, grouped updates of the uv lock and the GitHub Actions
 │   └── workflows/
-│       └── ci.yml  # lint, typecheck, test, dependency audit, image build; june on pull requests
+│       └── ci.yml  # CI checks; see README.md
 ├── .gitignore
 ├── .june/
 │   └── rules/  # june structure, layering, module and cycle rules, with examples
 ├── .pre-commit-config.yaml  # ruff, wemake, mypy, gitleaks and june on commit
 ├── .python-version
 ├── Dockerfile  # multi-stage build with uv, non-root user, healthcheck
-├── Makefile  # make check: lint, typecheck, test, june verify; make audit
+├── Makefile  # local commands; see README.md
 ├── README.md
 ├── alembic/  # database migrations
 │   ├── env.py  # runs migrations against the service database
@@ -218,7 +218,7 @@ my-service/
 - **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors), [request metrics]({{cookiecutter.project_slug}}/README.md#metrics) (count, errors and duration by route template, over OpenTelemetry) and an [external client with timeouts and retries]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) (exponential backoff with jitter on [tenacity](https://tenacity.readthedocs.io/), a 503 when the service stays down) and [HTTP hardening]({{cookiecutter.project_slug}}/README.md#http-hardening): CORS that is off until origins are listed, security headers (`nosniff`, framing, referrer policy, a restrictive Content-Security-Policy that keeps the docs pages working, and HSTS). See the generated README for configuration and behavior.
 - **Secrets that stay secret**: the database URL is a pydantic `SecretStr` setting, masked in `repr`, dumps, logs, problems and spans, and revealed only where it is used. Tests assert it. See [Secrets]({{cookiecutter.project_slug}}/README.md#secrets).
 - **[Rate limiting]({{cookiecutter.project_slug}}/README.md#rate-limiting)**, off until enabled, with a pure, hypothesis-tested limiter and a bounded in-memory store. See the generated README for configuration, responses, proxy trust and deployment limits.
-- **API fuzzing from the OpenAPI document**: [Schemathesis](https://schemathesis.readthedocs.io/) sends the orders API, in process and on a real PostgreSQL, the requests its document allows and many it forbids, and checks that responses follow the schema, that nothing answers a 5xx and that every failure is a problem (`make fuzz`, bounded and repeatable, run by CI). See [Fuzzing the API]({{cookiecutter.project_slug}}/README.md#fuzzing-the-api).
+- **API fuzzing from the OpenAPI document** with [Schemathesis](https://schemathesis.readthedocs.io/) through `make fuzz`. See [Fuzzing the API]({{cookiecutter.project_slug}}/README.md#fuzzing-the-api) for setup, checks and generation limits.
 - **Dependency and supply-chain checks**: dependency audits, Dependabot updates and local secret scanning. See [Dependency security]({{cookiecutter.project_slug}}/README.md#dependency-security) for their scope, schedules and maintenance.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.

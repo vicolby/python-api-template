@@ -34,7 +34,7 @@ typecheck:  ## mypy, strict
 test:  ## pytest, without the fuzz tests that make fuzz runs
 	uv run --locked pytest -m "not fuzz"
 
-fuzz:  ## Schemathesis: generate requests from the OpenAPI document, up to FUZZ_MAX_EXAMPLES for each operation
+fuzz:  ## Schemathesis: test the OpenAPI contract; see README.md for generation budgets
 	FUZZ_MAX_EXAMPLES=$(FUZZ_MAX_EXAMPLES) uv run --locked pytest -m fuzz
 
 coverage:  ## Optional branch coverage report

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 SKU_LENGTH: Final = 64
 SKU_PATTERN: Final = r"^[^\x00]+$"
-"""Any text but a null character, which PostgreSQL cannot store in JSON."""
+"""Any text but a null character, which PostgreSQL cannot store in JSONB."""
 PROMO_LENGTH: Final = 32
 KEY_LENGTH: Final = 255
 CURSOR_LENGTH: Final = 22
