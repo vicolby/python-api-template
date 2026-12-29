@@ -2,6 +2,7 @@
 
 from http import HTTPStatus
 from typing import Final
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -13,6 +14,8 @@ from tests.services.rates_api import EURO, Api, quote
 BACKOFF: Final = 1.0
 FLOORS: Final = (1.0, 2.0, 4.0, 8.0, 16.0)
 BAD_GATEWAY: Final = httpx.Response(HTTPStatus.BAD_GATEWAY)
+JITTER: Final = 0.25
+JITTERED_PAUSES: Final = (1.25, 2.25, 4.25)
 
 
 @pytest.mark.anyio
@@ -33,15 +36,19 @@ async def test_pauses_double_and_are_bounded() -> None:
 
 @pytest.mark.anyio
 async def test_the_pauses_have_jitter() -> None:
-    """Clients that failed together do not all return at the same time."""
+    """The documented additive jitter changes every uncapped delay."""
     api = Api.answering(BAD_GATEWAY)
 
-    with pytest.raises(RatesUnavailableError):
-        await api.client(attempts=len(FLOORS), backoff=BACKOFF).usd_to(EURO)
+    with (
+        patch("random.uniform", side_effect=lambda _low, high: high * JITTER),
+        pytest.raises(RatesUnavailableError),
+    ):
+        await api.client(
+            attempts=len(JITTERED_PAUSES) + 1,
+            backoff=BACKOFF,
+        ).usd_to(EURO)
 
-    assert any(
-        pause != floor for pause, floor in zip(api.pauses, FLOORS, strict=False)
-    )
+    assert tuple(api.pauses) == JITTERED_PAUSES
 
 
 @pytest.mark.anyio

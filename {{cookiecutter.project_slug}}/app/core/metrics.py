@@ -143,8 +143,8 @@ def configure_metrics(
 
     As with traces, the provider belongs to the application and is never made
     global. The metrics go to ``reader``, which defaults to an exporter of
-    the OTLP endpoint in the settings, run every minute and when the process
-    exits.
+    the OTLP endpoint in the settings, run every minute and when the
+    application shuts down.
     """
     if not settings.otel_enabled:
         return None

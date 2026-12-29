@@ -17,6 +17,8 @@ from app.services.rates import close_exchange_rates
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
+METRICS_SHUTDOWN_TIMEOUT = 5000
+
 
 @contextlib.asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -26,6 +28,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """
     async with contextlib.AsyncExitStack() as shutdown:
         shutdown.callback(drain_logging, get_settings())
+        if application.state.metrics_provider is not None:
+            shutdown.callback(
+                application.state.metrics_provider.shutdown,
+                timeout_millis=METRICS_SHUTDOWN_TIMEOUT,
+            )
         shutdown.push_async_callback(engine.dispose_engine)
         shutdown.push_async_callback(close_exchange_rates)
         database_probe = probe.DatabaseProbe()
@@ -49,7 +56,10 @@ def create_app() -> FastAPI:
     )
     application.include_router(api_router)
     application.add_middleware(RequestContextMiddleware)
-    metrics.configure_metrics(application, settings)
+    application.state.metrics_provider = metrics.configure_metrics(
+        application,
+        settings,
+    )
     telemetry.configure_telemetry(application, settings)
     return application
 

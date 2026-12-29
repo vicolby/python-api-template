@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from opentelemetry.sdk.metrics.export import HistogramDataPoint
 
 from app.core.config import Settings
-from app.core.metrics import DURATION, DURATION_BUCKETS, configure_metrics
+from app.core.metrics import DURATION, configure_metrics
 from tests.core.measured import Measured
 
 if TYPE_CHECKING:
@@ -16,6 +16,22 @@ if TYPE_CHECKING:
 
 REQUESTS_MADE = 2
 SLOW = 5
+EXPECTED_DURATION_BUCKETS = (
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.075,
+    0.1,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    2.5,
+    5.0,
+    7.5,
+    10.0,
+)
 
 
 @pytest.fixture
@@ -36,7 +52,7 @@ def test_disabled_telemetry_measures_nothing() -> None:
 
 
 def test_durations_are_a_histogram_in_seconds(measured: Measured) -> None:
-    """Each request is one observation, in the advised buckets."""
+    """Export the seconds and boundaries in OTel's HTTP metrics convention."""
     for _ in range(REQUESTS_MADE):
         measured.client.get("/things/1")
 
@@ -45,7 +61,7 @@ def test_durations_are_a_histogram_in_seconds(measured: Measured) -> None:
     assert isinstance(point, HistogramDataPoint)
     assert point.count == REQUESTS_MADE
     assert 0 <= point.sum < SLOW
-    assert tuple(point.explicit_bounds) == DURATION_BUCKETS
+    assert tuple(point.explicit_bounds) == EXPECTED_DURATION_BUCKETS
     assert sum(point.bucket_counts) == REQUESTS_MADE
 
 
