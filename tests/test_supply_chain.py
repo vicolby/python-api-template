@@ -1,14 +1,14 @@
 """The dependency and supply-chain checks of a generated project."""
 
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
-from cookiecutter.main import cookiecutter
 import yaml
+from cookiecutter.main import cookiecutter
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = re.compile(r"[^@\s]+@[0-9a-f]{40}")
@@ -51,13 +51,13 @@ class SupplyChainTests(unittest.TestCase):
             tools = Path(output)
             scripts = {
                 "uv": (
-                    '#!/bin/sh\n'
+                    "#!/bin/sh\n"
                     'printf "%s\\n" "$@" > "$EXPORT_ARGS"\n'
                     'printf "review-package==1.0\\n"\n'
                     'exit "$EXPORT_STATUS"\n'
                 ),
                 "uvx": (
-                    '#!/bin/sh\n'
+                    "#!/bin/sh\n"
                     'printf "%s\\n" "$@" > "$AUDITOR_ARGS"\n'
                     'cat > "$AUDITOR_INPUT"\n'
                     'exit "$AUDIT_STATUS"\n'
@@ -72,14 +72,21 @@ class SupplyChainTests(unittest.TestCase):
             self.addCleanup(audit_file.unlink)
             for export_status, audit_status in ((0, 0), (7, 0), (0, 9), (7, 9)):
                 with self.subTest(export=export_status, audit=audit_status):
-                    for name in ("export-args", "auditor-args", "auditor-input"):
+                    for name in (
+                        "export-args",
+                        "auditor-args",
+                        "auditor-input",
+                    ):
                         (tools / name).unlink(missing_ok=True)
                     result = subprocess.run(
                         ["make", "audit"],
+                        check=False,
                         cwd=self.project,
                         env={
                             **os.environ,
-                            "PATH": str(tools) + os.pathsep + os.environ["PATH"],
+                            "PATH": str(tools)
+                            + os.pathsep
+                            + os.environ["PATH"],
                             "EXPORT_STATUS": str(export_status),
                             "AUDIT_STATUS": str(audit_status),
                             "EXPORT_ARGS": str(tools / "export-args"),
@@ -95,10 +102,14 @@ class SupplyChainTests(unittest.TestCase):
                         export_status == 0 and audit_status == 0,
                         result.stdout + result.stderr,
                     )
-                    export_args = (tools / "export-args").read_text().splitlines()
+                    export_args = (
+                        (tools / "export-args").read_text().splitlines()
+                    )
                     self.assertEqual(export_args[0], "export")
                     self.assertIn("--locked", export_args)
-                    audit_args = (tools / "auditor-args").read_text().splitlines()
+                    audit_args = (
+                        (tools / "auditor-args").read_text().splitlines()
+                    )
                     self.assertRegex(
                         audit_args[0], r"^pip-audit==\d+\.\d+\.\d+$"
                     )
