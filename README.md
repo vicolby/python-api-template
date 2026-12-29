@@ -101,6 +101,7 @@ my-service/
 │   │   ├── test_access_log.py
 │   │   ├── test_config.py
 │   │   ├── test_cors.py  # off by default, preflights, listed origins
+│   │   ├── test_cors_errors.py  # errors, outages and preflights keep the policies
 │   │   ├── test_cors_settings.py  # origins, credentials and comma lists
 │   │   ├── test_events.py
 │   │   ├── test_exception_handlers.py

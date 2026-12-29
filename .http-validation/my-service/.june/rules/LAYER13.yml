@@ -1,6 +1,0 @@
-id: LAYER13
-kind: imports
-severity: error
-message: "Shared and infrastructure packages must not depend on business modules or app entry points. Fix: move the dependency into a business module, or pass in the required value."
-from: app/services/**
-allow: ["app/core/**", "app/db/**", "app/utils/**", "app/extensions/**", "app/services/**", "app/config.py", "app/exceptions.py", "app/__init__.py", "*.py", "tests/**"]

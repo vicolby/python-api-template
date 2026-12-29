@@ -1,63 +1,50 @@
 """OpenTelemetry tracing of requests that crash."""
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import pytest
-from fastapi.testclient import TestClient
 from opentelemetry import trace
-from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from app.core.config import Settings, get_settings
-from app.core.telemetry import configure_telemetry
-from tests.core.browser import ALLOW_ORIGIN, APP, ORIGIN
-from tests.core.probes import REQUEST_ID_HEADER, build_app
+from tests.core.browser import ALLOW_ORIGIN, APP, ORIGIN, ORIGINS
+from tests.core.probes import REQUEST_ID_HEADER
+from tests.core.traces import traced_client
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tests.logs import JsonLogs
 
-
-@pytest.mark.parametrize(
+CRASHES: Final = pytest.mark.parametrize(
     ("path", "status"),
     [("/boom", HTTPStatus.INTERNAL_SERVER_ERROR), ("/stream", HTTPStatus.OK)],
 )
-@pytest.mark.parametrize("debug", [False, True])
+DEBUG: Final = pytest.mark.parametrize("debug", ["false", "true"])
+
+
+@CRASHES
+@DEBUG
 def test_crashes_are_recorded_on_the_server_span(
+    configure: Callable[[str, str], None],
+    json_logs: JsonLogs,
     path: str,
     status: HTTPStatus,
-    monkeypatch: pytest.MonkeyPatch,
-    json_logs: JsonLogs,
-    *,
-    debug: bool,
+    debug: str,
 ) -> None:
     """Crashes before and after response start retain tracing diagnostics."""
-    monkeypatch.setenv("{{ cookiecutter.__env_prefix }}DEBUG", str(debug))
-    monkeypatch.setenv("{{ cookiecutter.__env_prefix }}CORS_ALLOWED_ORIGINS", APP)
-    get_settings.cache_clear()
+    configure("DEBUG", debug)
     exporter = InMemorySpanExporter()
-    application = build_app()
-    provider = configure_telemetry(
-        application,
-        Settings(otel_enabled=True),
-        exporter,
-    )
-    assert provider is not None
 
-    with TestClient(application, raise_server_exceptions=False) as client:
+    with traced_client(exporter) as client:
         response = client.get(
             path,
-            headers={REQUEST_ID_HEADER: "req-traced-crash", ORIGIN: APP},
+            headers={REQUEST_ID_HEADER: "req-traced-crash"},
         )
-        assert response.status_code == status
-        assert response.headers[ALLOW_ORIGIN] == APP
-        assert response.headers["x-content-type-options"] == "nosniff"
-    provider.force_flush()
-    FastAPIInstrumentor.uninstrument_app(application)
-    provider.shutdown()
 
+    assert response.status_code == status
     span = next(
         span
         for span in exporter.get_finished_spans()
@@ -80,3 +67,23 @@ def test_crashes_are_recorded_on_the_server_span(
         for entry in json_logs()
         if entry["message"] == "Unhandled exception"
     ] == ["req-traced-crash"]
+
+
+@CRASHES
+@DEBUG
+def test_traced_crashes_carry_the_http_policies(
+    configure: Callable[[str, str], None],
+    path: str,
+    status: HTTPStatus,
+    debug: str,
+) -> None:
+    """A crash under tracing still answers with CORS and security headers."""
+    configure(ORIGINS, APP)
+    configure("DEBUG", debug)
+
+    with traced_client(InMemorySpanExporter()) as client:
+        response = client.get(path, headers={ORIGIN: APP})
+
+    assert response.status_code == status
+    assert response.headers[ALLOW_ORIGIN] == APP
+    assert response.headers["x-content-type-options"] == "nosniff"

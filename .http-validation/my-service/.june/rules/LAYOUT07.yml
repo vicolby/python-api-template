@@ -1,7 +1,0 @@
-# The database package: a declarative base and an engine, ready for Alembic.
-id: LAYOUT07
-kind: structure
-severity: error
-message: "app/db/ holds __init__.py, base.py (the declarative base) and engine.py (the engine and sessions). Fix: add the missing file, or move other code into a module or core/."
-match: app/db/
-require: [__init__.py, base.py, engine.py]

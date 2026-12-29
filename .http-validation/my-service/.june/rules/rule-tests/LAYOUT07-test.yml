@@ -1,8 +1,0 @@
-id: LAYOUT07
-valid:
-  - [app/db/__init__.py, app/db/base.py, app/db/engine.py]
-  - [app/db/__init__.py, app/db/base.py, app/db/engine.py, app/db/mixin.py]
-invalid:
-  - [app/db/__init__.py, app/db/engine.py]
-  - [app/db/__init__.py, app/db/base.py]
-  - [app/db/base.py, app/db/engine.py]

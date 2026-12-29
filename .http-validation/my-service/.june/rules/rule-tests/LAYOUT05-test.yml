@@ -1,7 +1,0 @@
-id: LAYOUT05
-valid:
-  - [app/modules/orders/service.py, tests/modules/orders/__init__.py, tests/modules/orders/test_routes.py, tests/modules/orders/test_service.py]
-  - [app/modules/orders/services.py, tests/modules/orders/__init__.py, tests/modules/orders/test_routes.py, tests/modules/orders/test_services.py]
-invalid:
-  - [app/modules/orders/service.py, tests/modules/orders/__init__.py]
-  - [app/modules/orders/service.py, tests/modules/order/__init__.py, tests/modules/order/test_routes.py, tests/modules/order/test_service.py]

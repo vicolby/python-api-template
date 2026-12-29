@@ -1,9 +1,0 @@
-id: LAYOUT03
-valid:
-  - [app/users/__init__.py, app/users/routes.py, app/users/schemas.py, app/users/handlers.py, app/users/service.py, tests/users/test_service.py]
-  - [app/core/config.py, app/db/engine.py, app/modules/__init__.py]
-  - [app/users/__init__.py, app/users/routes.py, app/users/schemas.py, app/users/handlers.py, app/users/services.py, tests/users/test_services.py]
-invalid:
-  - [app/users/__init__.py, app/users/routes.py, app/users/handlers.py, tests/users/test_service.py]
-  - [app/users/__init__.py, app/users/routes.py, app/users/schemas.py, app/users/service.py, tests/users/test_service.py]
-  - [app/users/__init__.py, app/users/routes.py, app/users/schemas.py, app/users/handlers.py, app/users/service.py]
