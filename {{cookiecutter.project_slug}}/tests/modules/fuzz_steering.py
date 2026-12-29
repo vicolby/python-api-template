@@ -151,9 +151,17 @@ def keyed(key: str) -> CaseInsensitiveDict[str]:
 
 
 def place_orders(schema: BaseSchema) -> tuple[uuid.UUID, ...]:
-    """Place a few orders through the app, and name them."""
-    case = schema[ORDERS]["POST"].Case(body=first_order())
-    placed = (case.call().json() for _ in range(PLACED))
+    """Place a few orders through the app, and name them.
+
+    The first is placed with the first key, so that the key answers it.
+    """
+    post = schema[ORDERS]["POST"]
+    first = post.Case(body=first_order(), headers=keyed(KEYS[0]))
+    other = post.Case(body=first_order())
+    placed = (
+        first.call().json(),
+        *(other.call().json() for _ in range(PLACED - 1)),
+    )
     return tuple(uuid.UUID(order["id"]) for order in placed)
 
 
