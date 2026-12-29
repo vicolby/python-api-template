@@ -18,6 +18,9 @@ RATES_ATTEMPTS: Final = 3
 RATES_BACKOFF: Final = 0.2
 CORS_MAX_AGE: Final = 600
 HSTS_MAX_AGE: Final = 31_536_000
+RATE_LIMIT_REQUESTS: Final = 100
+RATE_LIMIT_WINDOW: Final = 60
+RATE_LIMIT_CLIENTS: Final = 10_000
 # What a browser sends as ``Origin``: a scheme, a lowercase host and maybe
 # a port, with no user, path or wildcard.
 ORIGIN: Final = re.compile(
@@ -117,6 +120,19 @@ class Settings(BaseSettings):
     # HTTPS, since browsers ignore it over plain HTTP anyway.
     hsts_enabled: bool = True
     hsts_max_age: int = Field(default=HSTS_MAX_AGE, ge=0)
+
+    # A per-process limit on the requests of each client; see
+    # app/core/rate_limit.py. Off by default: behind a proxy it needs the
+    # header that carries the client's address, or every client shares one.
+    rate_limit_enabled: bool = False
+    # Requests a client may make in one window, and the window in seconds.
+    rate_limit_requests: int = Field(default=RATE_LIMIT_REQUESTS, ge=1)
+    rate_limit_window: int = Field(default=RATE_LIMIT_WINDOW, ge=1)
+    # The header a trusted proxy sets to the client's address, such as
+    # ``X-Forwarded-For``. None by default: the address of the connection.
+    rate_limit_proxy_header: str | None = None
+    # Clients whose count is kept: the bound on the memory of the limiter.
+    rate_limit_max_clients: int = Field(default=RATE_LIMIT_CLIENTS, ge=1)
 
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://postgres:postgres@localhost:5432/postgres",

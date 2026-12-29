@@ -3,7 +3,7 @@
 import contextlib
 from typing import TYPE_CHECKING
 
-from app.core import hardening, metrics, telemetry
+from app.core import hardening, metrics, rate_limit, telemetry
 from app.core.config import get_settings
 from app.core.exception_handlers import EXCEPTION_HANDLERS
 from app.core.logs import configure_logging, drain_logging
@@ -51,6 +51,7 @@ def create_app() -> FastAPI:
         exception_handlers=EXCEPTION_HANDLERS,
     )
     application.include_router(api_router)
+    rate_limit.configure_rate_limit(application, settings)
     application.add_middleware(RequestContextMiddleware)
     application.state.metrics_provider = metrics.configure_metrics(
         application,

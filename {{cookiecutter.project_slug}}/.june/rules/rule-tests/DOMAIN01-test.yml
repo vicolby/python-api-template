@@ -91,6 +91,10 @@ invalid:
       app/core/middleware.py: ""
     reports: [app/modules/orders/domain.py:1]
   - files:
+      app/modules/orders/domain.py: "from app.core import rate_limit"
+      app/core/rate_limit.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
       app/modules/orders/domain.py: "from app.core import security_headers"
       app/core/security_headers.py: ""
     reports: [app/modules/orders/domain.py:1]

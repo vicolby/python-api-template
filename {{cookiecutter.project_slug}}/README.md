@@ -41,7 +41,7 @@ app/
 ├── main.py                  # create_app() and the ASGI app
 ├── routes.py                # registers every router: the API under /v1, health at /health
 ├── hub.py                   # MessageHub: awaits each event's handlers
-├── core/                    # shared: settings, logs, request ids and access log, metrics, traces, CORS, security headers, events, base schemas, problem details and their handlers, health routes
+├── core/                    # shared: settings, logs, request ids and access log, metrics, traces, CORS, security headers, rate limiting, events, base schemas, problem details and their handlers, health routes
 ├── db/                      # SQLAlchemy base, mixins, async engine, sessions and readiness probe
 ├── services/                # clients of external services
 │   ├── rates.py             # the exchange-rates API client, on httpx
@@ -254,6 +254,41 @@ Browsers ignore `Strict-Transport-Security` over plain HTTP, and the service is 
 
 The one caveat of the policy is the documentation: Swagger UI (`/docs`) and ReDoc (`/redoc`) load their scripts and styles from `cdn.jsdelivr.net`, fonts from Google Fonts, their favicon and logo from `fastapi.tiangolo.com` and `cdn.redoc.ly`, fetch the OpenAPI schema from the same origin, run blob workers and start with an inline script, so `default-src 'none'` would leave them blank. Those pages, and the OAuth redirect page, have a policy of their own, `DOCS_POLICY`, which allows exactly that and nothing else (still no framing, no base and no form to another origin); `/openapi.json` and every other path keep the strict one. Set `docs_url=None`, `redoc_url=None` and `swagger_ui_oauth2_redirect_url=None` in the `super().__init__()` call of `HardenedApplication` in `app/core/hardening.py` if you serve no documentation, and no path gets the relaxed policy. The generic 500 of an unhandled exception carries the security headers and configured CORS permissions, but has no request id (see [Errors](#errors)).
 
+## Rate limiting
+
+`create_app()` can limit how many requests each client makes, with a fixed window: a client gets `{{ cookiecutter.__env_prefix }}RATE_LIMIT_REQUESTS` requests in each window of `{{ cookiecutter.__env_prefix }}RATE_LIMIT_WINDOW` seconds, counted from its first request, and the next one is refused until the window ends. It is **off by default** (`{{ cookiecutter.__env_prefix }}RATE_LIMIT_ENABLED=false`): behind a proxy, the limiter needs to know the header that carries each client's address (see below), or every client of the proxy shares one limit.
+
+| Variable | Default | Sets |
+| --- | --- | --- |
+| `{{ cookiecutter.__env_prefix }}RATE_LIMIT_ENABLED` | `false` | rate limiting on or off |
+| `{{ cookiecutter.__env_prefix }}RATE_LIMIT_REQUESTS` | 100 | requests a client may make in one window |
+| `{{ cookiecutter.__env_prefix }}RATE_LIMIT_WINDOW` | 60 | the length of the window, in seconds |
+| `{{ cookiecutter.__env_prefix }}RATE_LIMIT_PROXY_HEADER` | none | the header a proxy you trust sets to the client's address, such as `X-Forwarded-For` or `X-Real-IP`; none means the address of the connection |
+| `{{ cookiecutter.__env_prefix }}RATE_LIMIT_MAX_CLIENTS` | 10000 | clients whose counts are kept at once: the bound on the memory of the limiter |
+
+Every answer to a limited request, the refusals included, says where the client stands, with the `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` headers of the [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/): the limit, the requests left in the window and the whole seconds until it ends. A request over the limit is answered with a 429 [problem](#errors) and a `Retry-After` header of the same number of seconds, so a client that waits that long is served again:
+
+```http
+HTTP/1.1 429 Too Many Requests
+content-type: application/problem+json
+ratelimit-limit: 100
+ratelimit-remaining: 0
+ratelimit-reset: 42
+retry-after: 42
+
+{"type":"about:blank","title":"Too Many Requests","status":429,"detail":"Too many requests: try again later."}
+```
+
+The routes under `/health` are never limited or counted, since a platform probes them from one address and a limit would restart or unroute a healthy service. A refused request goes through the request context, so it has a request id and an access record (with no route, since none was matched), and through the CORS and security headers, so a browser page can read the 429.
+
+**Who the client is.** By default it is the address of the connection, which behind a proxy is the proxy's. Set `RATE_LIMIT_PROXY_HEADER` to the header your proxy sets, and only when it sets it: a proxy that does not overwrite or append to the header lets any caller choose its own address, and so its own limit. The last address of the header's list is the one used, since a proxy appends the address it saw to what the caller sent and the earlier ones are the caller's claims. A missing or malformed header falls back to the address of the connection. An IPv6 client is told by its `/64` network, so that the addresses of one host are one client; an IPv4 address, or an IPv4 address mapped into IPv6, is itself.
+
+**What it does not do.** The counts live in the memory of one process: with several workers or instances, each one has its own, and a client may make that limit's requests to each of them. A limit that holds across instances needs a shared store such as Redis, which this template does not include; the pure logic in `app/core/limiter.py` decides from the counts it is given, so a store of your own can replace `WindowStore` without changing it. The counts are lost when the process restarts. A fixed window lets a client use its limit twice around the end of a window, so at most twice the limit in any window of that length. There are no limits per user or per route, and no authentication: it limits by address only.
+
+**Memory.** `WindowStore` keeps one count and one end time per client, and at most `RATE_LIMIT_MAX_CLIENTS` of them (about a few hundred bytes each, so the default is a few megabytes at most), however many addresses ask. Windows that have ended are dropped as requests come. When the store is full and a new client arrives, the window that started first is dropped to make room: it is the one closest to ending, so the client it forgets is the closest to a fresh window anyway, and a flood of addresses can only free the counts of others for what is left of their windows. Raise the setting with the number of distinct clients you expect in one window.
+
+**In the code.** `app/core/limiter.py` is pure: `count_request` and `WindowStore` take the time as an argument and never read a clock, and `pick_client` names the client from the addresses it is given. `app/core/rate_limit.py` is the IO shell: an ASGI middleware that reads the monotonic clock, the connection and the header, answers the 429, adds the headers, and is added inside the request context by `configure_rate_limit`. Its tests move a `Clock` instead of waiting, and `tests/core/test_limiter_properties.py` checks with [hypothesis](https://hypothesis.readthedocs.io/) that the store stays within its bound and that no client is allowed more than the limit in a window. `DOMAIN01` keeps `domain.py` from importing the middleware.
+
 ## Health and shutdown
 
 | Route | Answers | Use it as |
@@ -308,7 +343,7 @@ The `gitleaks` hook of pre-commit scans staged changes for secrets locally, with
 | `LAYOUT02`, `LAYOUT03` | business and generic modules have routes, schemas, handlers and mirrored tests; both service spellings are allowed, and `domain.py`, `repository.py` and `dependencies.py` are optional |
 | `LAYOUT05`, `LAYOUT06` | `tests/` mirrors `app/` |
 | `LAYOUT07` | `app/db/` holds the declarative base and the engine |
-| `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, the settings in `app/config.py` or `app/core/`, or the logging, metrics, tracing, middleware, CORS, security headers, problems, exception handlers and routes in `app/core/` or `app/extensions/`; `app/core/exceptions.py` holds no IO and is allowed |
+| `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, the settings in `app/config.py` or `app/core/`, or the logging, metrics, tracing, middleware, rate limiting, CORS, security headers, problems, exception handlers and routes in `app/core/` or `app/extensions/`; `app/core/exceptions.py` holds no IO and is allowed |
 | `DOMAIN02` | `domain.py` does not import an IO library: sqlalchemy, alembic, psycopg, httpx, requests, aiohttp, fastapi, starlette, loguru, logging, opentelemetry, pydantic_settings, subprocess or socket |
 | `DOMAIN03` | `domain.py` does not read the clock, randomness or the environment: `datetime.now()`, `time.time()`, `random.choice()`, `uuid.uuid4()`, `os.environ` and the like, also when imported by name or passed by reference |
 | `LAYER01`, `LAYER10`, `LAYER11`, `LAYER12`, `LAYER13` | shared and infrastructure packages (`core`, `db`, `utils`, `extensions`, `services`) do not import business modules or app entry points |
