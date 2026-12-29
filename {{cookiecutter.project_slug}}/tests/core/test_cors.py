@@ -79,13 +79,14 @@ def test_a_method_not_listed_may_not_preflight(
 def test_a_listed_origin_reads_the_response(
     configure: Callable[[str, str], None],
 ) -> None:
-    """The origin is allowed, and the request id may be read."""
+    """The origin is allowed, and the request id and the wait may be read."""
     configure(ORIGINS, APP)
 
     response = serve().get(HEALTH, headers={ORIGIN: APP})
 
     assert response.headers[ALLOW_ORIGIN] == APP
-    assert response.headers["access-control-expose-headers"] == "X-Request-ID"
+    exposed = response.headers["access-control-expose-headers"]
+    assert exposed == "X-Request-ID, Retry-After"
     assert response.headers["vary"] == ORIGIN
 
 

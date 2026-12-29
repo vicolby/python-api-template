@@ -43,10 +43,12 @@ my-service/
 │   │   ├── exception_handlers.py  # answers every failure as a problem
 │   │   ├── exceptions.py  # failures with an HTTP status: not found, conflict, ...
 │   │   ├── hardening.py  # adds CORS and security headers
+│   │   ├── limiter.py  # pure fixed-window rate limiter, with its bounded store
 │   │   ├── logs.py  # loguru setup: text or JSON, request and trace ids
 │   │   ├── metrics.py  # request metrics (count, errors, duration), exported over OTLP
 │   │   ├── middleware.py  # request ids and the access log
 │   │   ├── problems.py  # problem details responses, RFC 9457
+│   │   ├── rate_limit.py  # rate limiting middleware: 429 problems with Retry-After
 │   │   ├── routes.py  # liveness and readiness
 │   │   ├── schemas.py  # base pydantic schema, problem details
 │   │   ├── security_headers.py  # nosniff, frame, referrer, CSP and HSTS headers
@@ -95,6 +97,7 @@ my-service/
 │   │   ├── browser.py  # what a browser sends: origins and preflights
 │   │   ├── conftest.py
 │   │   ├── docs_pages.py  # what the documentation pages load, read from their HTML
+│   │   ├── limited.py  # an app behind the rate limiter, with a clock the test moves
 │   │   ├── measured.py  # the app with its metrics read from memory
 │   │   ├── page_routes.py  # a route that sets a security header itself
 │   │   ├── probes.py  # the app with routes that log and fail
@@ -108,6 +111,9 @@ my-service/
 │   │   ├── test_events.py
 │   │   ├── test_exception_handlers.py
 │   │   ├── test_hsts.py  # on by default, its age, and off
+│   │   ├── test_limiter.py  # counts, windows, bound and eviction of the store
+│   │   ├── test_limiter_clients.py  # addresses, IPv4-mapped IPv6 and proxy headers
+│   │   ├── test_limiter_properties.py  # hypothesis: bounded memory, never over the limit
 │   │   ├── test_logs.py
 │   │   ├── test_logs_context.py
 │   │   ├── test_logs_delivery.py
@@ -117,6 +123,11 @@ my-service/
 │   │   ├── test_metrics_labels.py  # route templates, never raw paths
 │   │   ├── test_metrics_shutdown.py  # pending metrics export on shutdown
 │   │   ├── test_middleware.py
+│   │   ├── test_rate_limit.py  # 429 problems and Retry-After
+│   │   ├── test_rate_limit_app.py  # the real app: off by default, variables, hardening
+│   │   ├── test_rate_limit_health.py  # health routes are never limited
+│   │   ├── test_rate_limit_proxy.py  # clients, the trusted header, forged addresses
+│   │   ├── test_rate_limit_settings.py  # defaults and bounds
 │   │   ├── test_routes.py
 │   │   ├── test_routes_database.py  # readiness follows a real database
 │   │   ├── test_routes_timeout.py  # readiness and shutdown when a database hangs
@@ -204,6 +215,7 @@ my-service/
 - **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine with a bounded pool and a statement timeout, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
 - **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors), [request metrics]({{cookiecutter.project_slug}}/README.md#metrics) (count, errors and duration by route template, over OpenTelemetry) and an [external client with timeouts and retries]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) (exponential backoff with jitter on [tenacity](https://tenacity.readthedocs.io/), a 503 when the service stays down) and [HTTP hardening]({{cookiecutter.project_slug}}/README.md#http-hardening): CORS that is off until origins are listed, security headers (`nosniff`, framing, referrer policy, a restrictive Content-Security-Policy that keeps the docs pages working, and HSTS). See the generated README for configuration and behavior.
 - **Secrets that stay secret**: the database URL is a pydantic `SecretStr` setting, masked in `repr`, dumps, logs, problems and spans, and revealed only where it is used. Tests assert it. See [Secrets]({{cookiecutter.project_slug}}/README.md#secrets).
+- **[Rate limiting]({{cookiecutter.project_slug}}/README.md#rate-limiting)**, off until enabled: a per-client fixed window (by connection address, or by the last address of a header your trusted proxy sets) in a pure, hypothesis-tested `app/core/limiter.py` with a bounded in-memory store, and a middleware that answers 429 problem details with `Retry-After` and never limits `/health`. The limit is per process: multiple instances need a shared store such as Redis, which is not included.
 - **Dependency and supply-chain checks**: dependency audits, Dependabot updates and local secret scanning. See [Dependency security]({{cookiecutter.project_slug}}/README.md#dependency-security) for their scope, schedules and maintenance.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
