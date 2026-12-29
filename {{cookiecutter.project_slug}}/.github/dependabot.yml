@@ -1,0 +1,24 @@
+# Weekly update pull requests, one per ecosystem. Nothing merges by itself:
+# CI and a reviewer judge each pull request.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    # A release younger than a week is not proposed, which gives the index
+    # time to yank a hijacked one. Security updates ignore the cooldown.
+    cooldown:
+      default-days: 7
+    groups:
+      python-dependencies:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
