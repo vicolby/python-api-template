@@ -1,4 +1,7 @@
-"""Pure order rules: pricing, discounts, tax and the status state machine.
+"""Pure order rules: pricing, the status state machine, pages and keys.
+
+Pricing covers discounts and tax; pages are cut and named by cursor, and
+requests are fingerprinted for their idempotency keys.
 
 No IO and no clock: the service fetches what a rule needs, such as the
 exchange rate, and passes it in as an argument.

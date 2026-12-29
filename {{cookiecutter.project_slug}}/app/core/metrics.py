@@ -1,11 +1,11 @@
 """Request metrics with OpenTelemetry, exported over OTLP when enabled.
 
 Every request is counted and timed with the labels of its method, route and
-status. The route is the template of the path, such as ``/orders/{order_id}``,
-so that the number of series never grows with the ids callers send; a path
-that matches no route has no route label. The rate of requests is the count,
-the errors are the requests answered with a status of 500 or more, and the
-duration is a histogram in seconds.
+status. The route is the template of the path, such as
+``/v1/orders/{order_id}``, so that the number of series never grows with the
+ids callers send; a path that matches no route has no route label. The rate
+of requests is the count, the errors are the requests answered with a status
+of 500 or more, and the duration is a histogram in seconds.
 """
 
 import dataclasses

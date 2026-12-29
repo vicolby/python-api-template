@@ -1,4 +1,4 @@
-"""The orders table: reading and writing, with no rule of its own."""
+"""The orders tables: reading and writing, with no rule of its own."""
 
 import dataclasses
 from decimal import Decimal

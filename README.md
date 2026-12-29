@@ -67,12 +67,12 @@ my-service/
 │   │   └── orders/  # orders priced in USD, shown in the customer's currency
 │   │       ├── __init__.py
 │   │       ├── dependencies.py  # FastAPI Depends: builds the service
-│   │       ├── domain.py  # pure rules: total, discount, tax and statuses
+│   │       ├── domain.py  # pure rules: total, discount, tax, statuses, cursors and fingerprints
 │   │       ├── exceptions.py  # the failures the domain returns
 │   │       ├── handlers.py  # reacts to no event from other modules
 │   │       ├── models.py  # order, status and the events it publishes
-│   │       ├── orm.py  # the orders table
-│   │       ├── repository.py  # orders table IO, given a session
+│   │       ├── orm.py  # the orders and idempotency keys tables
+│   │       ├── repository.py  # orders and keys tables IO, given a session
 │   │       ├── routes.py  # the orders HTTP endpoints
 │   │       ├── schemas.py  # pydantic API schemas
 │   │       └── service.py  # thin shell: fetch, call the domain, act

@@ -1,4 +1,4 @@
-"""The orders table."""
+"""The orders table and the idempotency keys of orders."""
 
 import uuid
 from datetime import datetime

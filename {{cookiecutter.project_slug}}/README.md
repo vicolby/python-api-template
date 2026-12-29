@@ -51,9 +51,9 @@ app/
     │   ├── dependencies.py  # FastAPI Depends objects: builds the service
     │   ├── schemas.py       # pydantic API schemas
     │   ├── models.py        # the order, its status and its events
-    │   ├── domain.py        # pure rules: pricing, discounts, tax, state machine
-    │   ├── orm.py           # the orders table
-    │   ├── repository.py    # the orders table IO, given a session
+    │   ├── domain.py        # pure rules: pricing, discounts, tax, state machine, cursors, fingerprints
+    │   ├── orm.py           # the orders and idempotency keys tables
+    │   ├── repository.py    # the orders and keys tables IO, given a session
     │   ├── service.py       # OrderService: calls the domain, announces events
     │   ├── exceptions.py    # the failures the domain returns
     │   └── handlers.py      # how the module reacts to events: it reacts to none
