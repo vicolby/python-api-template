@@ -3,7 +3,6 @@
 import dataclasses
 from typing import TYPE_CHECKING, Final
 
-from starlette._utils import get_route_path
 from starlette.datastructures import MutableHeaders
 
 if TYPE_CHECKING:
@@ -36,6 +35,15 @@ FIXED_HEADERS: Final = (
 )
 CONTENT_SECURITY_POLICY: Final = "Content-Security-Policy"
 STRICT_TRANSPORT_SECURITY: Final = "Strict-Transport-Security"
+
+
+def route_path(scope: Scope) -> str:
+    """Return the path of the request below the root path of the app."""
+    path: str = scope["path"]
+    root_path: str = scope.get("root_path", "")
+    if path == root_path or path.startswith(f"{root_path}/"):
+        return path.removeprefix(root_path)
+    return path
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -81,7 +89,7 @@ class SecurityHeadersMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        secured = SecuredResponse(send, self.headers_of(get_route_path(scope)))
+        secured = SecuredResponse(send, self.headers_of(route_path(scope)))
         await self.app(scope, receive, secured.respond)
 
     def headers_of(self, path: str) -> tuple[tuple[str, str], ...]:
@@ -109,6 +117,6 @@ def configure_security_headers(
     )
     return SecurityHeadersMiddleware(
         app,
-        hsts_max_age=settings.hsts_max_age if settings.hsts_active else None,
+        hsts_max_age=settings.hsts_max_age if settings.hsts_enabled else None,
         docs_paths=frozenset(path for path in docs_paths if path),
     )

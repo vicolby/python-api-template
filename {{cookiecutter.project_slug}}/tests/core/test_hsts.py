@@ -1,10 +1,7 @@
-"""``Strict-Transport-Security``: on outside the local environments."""
+"""``Strict-Transport-Security``: on by default, with a configurable age."""
 
 from typing import TYPE_CHECKING
 
-import pytest
-
-from app.core.config import Settings
 from tests.core.probes import serve
 
 if TYPE_CHECKING:
@@ -12,64 +9,26 @@ if TYPE_CHECKING:
 
 HEALTH = "/health/live"
 HSTS = "strict-transport-security"
-ENVIRONMENT = "ENVIRONMENT"
-ENABLED = "HSTS_ENABLED"
-PRODUCTION = "production"
 
 
-def test_hsts_is_off_in_a_local_environment() -> None:
-    """The default environment is development, served over plain HTTP."""
-    assert HSTS not in serve().get(HEALTH).headers
-
-
-@pytest.mark.parametrize("environment", [PRODUCTION, "staging"])
-def test_hsts_is_on_elsewhere(
-    environment: str,
-    configure: Callable[[str, str], None],
-) -> None:
-    """Any other environment is served over HTTPS."""
-    configure(ENVIRONMENT, environment)
-
+def test_hsts_is_on_by_default() -> None:
+    """A browser keeps to HTTPS for a year, the documented default."""
     assert serve().get(HEALTH).headers[HSTS] == "max-age=31536000"
 
 
-def test_hsts_may_be_forced_on(
+def test_the_age_is_configurable(
     configure: Callable[[str, str], None],
 ) -> None:
-    """The setting wins over the environment, and sets the age."""
-    configure(ENABLED, "true")
+    """The setting is the age the header gives."""
     configure("HSTS_MAX_AGE", "60")
 
     assert serve().get(HEALTH).headers[HSTS] == "max-age=60"
 
 
-def test_hsts_may_be_forced_off(
+def test_hsts_may_be_turned_off(
     configure: Callable[[str, str], None],
 ) -> None:
-    """A service behind plain HTTP in production can turn it off."""
-    configure(ENVIRONMENT, PRODUCTION)
-    configure(ENABLED, "false")
+    """A service never served over HTTPS sends no header."""
+    configure("HSTS_ENABLED", "false")
 
     assert HSTS not in serve().get(HEALTH).headers
-
-
-@pytest.mark.parametrize(
-    ("environment", "enabled", "active"),
-    [
-        ("development", None, False),
-        ("Local", None, False),
-        ("test", None, False),
-        (PRODUCTION, None, True),
-        (PRODUCTION, False, False),
-        ("development", True, True),
-    ],
-)
-def test_the_environment_decides_unless_set(
-    environment: str,
-    enabled: bool | None,  # noqa: FBT001
-    active: bool,  # noqa: FBT001
-) -> None:
-    """Unset, HSTS is on outside the local environments."""
-    settings = Settings(environment=environment, hsts_enabled=enabled)
-
-    assert settings.hsts_active is active

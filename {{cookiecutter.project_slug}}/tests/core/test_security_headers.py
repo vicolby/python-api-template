@@ -5,6 +5,7 @@ from types import MappingProxyType
 
 import pytest
 
+from tests.core.docs_pages import loads_of
 from tests.core.probes import serve
 
 HEALTH = "/health/live"
@@ -24,36 +25,6 @@ API_RESTRICTIONS = MappingProxyType(
         "frame-ancestors": frozenset((DENIED,)),
         "base-uri": frozenset((DENIED,)),
         "form-action": frozenset((DENIED,)),
-    }
-)
-DOCS_RESOURCES = MappingProxyType(
-    {
-        "default-src": frozenset((DENIED,)),
-        "script-src": frozenset(
-            (SELF, "'unsafe-inline'", "https://cdn.jsdelivr.net")
-        ),
-        "style-src": frozenset(
-            (
-                SELF,
-                "'unsafe-inline'",
-                "https://cdn.jsdelivr.net",
-                "https://fonts.googleapis.com",
-            )
-        ),
-        "font-src": frozenset(("https://fonts.gstatic.com",)),
-        "img-src": frozenset(
-            (
-                SELF,
-                "data:",
-                "https://fastapi.tiangolo.com",
-                "https://cdn.redoc.ly",
-            )
-        ),
-        "connect-src": frozenset((SELF,)),
-        "worker-src": frozenset(("blob:",)),
-        "frame-ancestors": frozenset((DENIED,)),
-        "base-uri": frozenset((DENIED,)),
-        "form-action": frozenset((SELF,)),
     }
 )
 
@@ -94,11 +65,22 @@ def test_the_documentation_pages_can_load(
     root_path: str,
     path_prefix: str,
 ) -> None:
-    """Documented CDN, schema fetch and worker needs reject missing sources."""
+    """Every script, style and icon the page's own HTML loads is allowed.
+
+    The page fetches its schema from the same origin, and is never framed.
+    """
     response = serve(root_path).get(f"{path_prefix}{path}")
+    policy = directives(response.headers[POLICY])
+    refused = {
+        (directive, source)
+        for directive, source in loads_of(response.text)
+        if source not in policy.get(directive, set())
+    }
 
     assert response.status_code == HTTPStatus.OK
-    assert directives(response.headers[POLICY]) == DOCS_RESOURCES
+    assert not refused
+    assert SELF in policy["connect-src"]
+    assert policy["frame-ancestors"] == {DENIED}
 
 
 @pytest.mark.parametrize(("root_path", "path_prefix"), ROUTE_PREFIXES)

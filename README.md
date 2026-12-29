@@ -94,6 +94,7 @@ my-service/
 │   │   ├── __init__.py
 │   │   ├── browser.py  # what a browser sends: origins and preflights
 │   │   ├── conftest.py
+│   │   ├── docs_pages.py  # what the documentation pages load, read from their HTML
 │   │   ├── measured.py  # the app with its metrics read from memory
 │   │   ├── page_routes.py  # a route that sets a security header itself
 │   │   ├── probes.py  # the app with routes that log and fail
@@ -105,7 +106,7 @@ my-service/
 │   │   ├── test_cors_settings.py  # origins, credentials and comma lists
 │   │   ├── test_events.py
 │   │   ├── test_exception_handlers.py
-│   │   ├── test_hsts.py  # on outside the local environments
+│   │   ├── test_hsts.py  # on by default, its age, and off
 │   │   ├── test_logs.py
 │   │   ├── test_logs_context.py
 │   │   ├── test_logs_delivery.py
@@ -198,7 +199,7 @@ my-service/
 - **A message hub** (`app/hub.py`) that awaits the asynchronous handlers in each module's `handlers.py` for every event a service publishes, so modules never import each other: `orders` publishes `OrderCreated` and `OrderStatusChanged`, and the small `notifications` module logs a message for each event. Handlers run sequentially in registry order, and their exceptions are logged without failing the publisher. Services are frozen, slotted dataclasses.
 - **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`, with request metrics. See the [generated README]({{cookiecutter.project_slug}}/README.md#logs-and-traces) for output formats, settings, request and trace correlation, access logging and exception handling.
 - **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine with a bounded pool and a statement timeout, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
-- **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors), [request metrics]({{cookiecutter.project_slug}}/README.md#metrics) (count, errors and duration by route template, over OpenTelemetry) and an [external client with timeouts and retries]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) (exponential backoff with jitter on [tenacity](https://tenacity.readthedocs.io/), a 503 when the service stays down) and [HTTP hardening]({{cookiecutter.project_slug}}/README.md#http-hardening): CORS that is off until origins are listed, security headers (`nosniff`, framing, referrer policy, a restrictive Content-Security-Policy that keeps the docs pages working, and HSTS outside local environments). See the generated README for configuration and behavior.
+- **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors), [request metrics]({{cookiecutter.project_slug}}/README.md#metrics) (count, errors and duration by route template, over OpenTelemetry) and an [external client with timeouts and retries]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) (exponential backoff with jitter on [tenacity](https://tenacity.readthedocs.io/), a 503 when the service stays down) and [HTTP hardening]({{cookiecutter.project_slug}}/README.md#http-hardening): CORS that is off until origins are listed, security headers (`nosniff`, framing, referrer policy, a restrictive Content-Security-Policy that keeps the docs pages working, and HSTS). See the generated README for configuration and behavior.
 - **Dependency and supply-chain checks**: dependency audits, Dependabot updates and local secret scanning. See [Dependency security]({{cookiecutter.project_slug}}/README.md#dependency-security) for their scope, schedules and maintenance.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.

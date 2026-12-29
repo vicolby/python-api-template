@@ -2,6 +2,7 @@
 
 import functools
 import re
+from types import MappingProxyType
 from typing import Annotated, Final, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -17,10 +18,14 @@ RATES_ATTEMPTS: Final = 3
 RATES_BACKOFF: Final = 0.2
 CORS_MAX_AGE: Final = 600
 HSTS_MAX_AGE: Final = 31_536_000
-# The environments where the service is not served over HTTPS by default.
-LOCAL_ENVIRONMENTS: Final = frozenset(("development", "local", "test"))
-# What a browser sends as ``Origin``: a scheme, a host and maybe a port.
-ORIGIN: Final = re.compile(r"https?://[^/\s?#]+")
+# What a browser sends as ``Origin``: a scheme, a lowercase host and maybe
+# a port, with no user, path or wildcard.
+ORIGIN: Final = re.compile(
+    r"(?P<scheme>https?)://(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])"
+    r"(?::(?P<port>[1-9][0-9]{0,4}))?",
+)
+# A browser leaves out the port of its scheme.
+DEFAULT_PORTS: Final = MappingProxyType({"http": "80", "https": "443"})
 ALL_ORIGINS: Final = "*"
 
 # A list read from one variable, as ``a,b`` rather than as JSON.
@@ -33,6 +38,14 @@ def split_commas(raw: object) -> object:
         return raw
     parts = (part.strip() for part in raw.split(","))
     return tuple(part for part in parts if part)
+
+
+def is_origin(text: str) -> bool:
+    """Say whether a browser could send the text as its ``Origin``."""
+    origin = ORIGIN.fullmatch(text)
+    if origin is None:
+        return False
+    return origin["port"] != DEFAULT_PORTS[origin["scheme"]]
 
 
 class Settings(BaseSettings):
@@ -96,9 +109,9 @@ class Settings(BaseSettings):
     # Seconds a browser may keep the answer to a preflight.
     cors_max_age: int = Field(default=CORS_MAX_AGE, ge=0)
 
-    # ``Strict-Transport-Security``: unset, it is sent unless the
-    # environment is a local one; set it to force it on or off.
-    hsts_enabled: bool | None = None
+    # ``Strict-Transport-Security``; off for a service never served over
+    # HTTPS, since browsers ignore it over plain HTTP anyway.
+    hsts_enabled: bool = True
     hsts_max_age: int = Field(default=HSTS_MAX_AGE, gt=0)
 
     database_url: SecretStr = SecretStr(
@@ -136,10 +149,11 @@ class Settings(BaseSettings):
     def check_origins(cls, origins: tuple[str, ...]) -> tuple[str, ...]:
         """Refuse an origin a browser would never send, such as a path."""
         for origin in origins:
-            if origin != ALL_ORIGINS and not ORIGIN.fullmatch(origin):
+            if origin != ALL_ORIGINS and not is_origin(origin):
                 message = (
-                    f"{origin!r} is not an origin: write a scheme, a host "
-                    "and maybe a port, such as https://app.example.com"
+                    f"{origin!r} is not an origin: write a scheme, a "
+                    "lowercase host and maybe a port other than the "
+                    "default, such as https://app.example.com"
                 )
                 raise ValueError(message)
         return origins
@@ -153,13 +167,6 @@ class Settings(BaseSettings):
             message = "CORS credentials need listed origins, not *"
             raise ValueError(message)
         return self
-
-    @property
-    def hsts_active(self) -> bool:
-        """Say whether responses carry ``Strict-Transport-Security``."""
-        if self.hsts_enabled is None:
-            return self.environment.lower() not in LOCAL_ENVIRONMENTS
-        return self.hsts_enabled
 
 
 @functools.cache

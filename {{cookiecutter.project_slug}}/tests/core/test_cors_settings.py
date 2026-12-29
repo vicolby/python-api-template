@@ -35,12 +35,44 @@ def test_no_origin_and_no_credentials_by_default() -> None:
 
 @pytest.mark.parametrize(
     "listed",
-    [f"{APP}/", f"{APP}/path", "app.example.com"],
+    [
+        f"{APP}/",
+        f"{APP}/path",
+        "app.example.com",
+        "https://*.example.com",
+        "https://App.Example.com",
+        "HTTPS://app.example.com",
+        f"{APP}:443",
+        "http://app.example.com:80",
+        "https://user@app.example.com",
+        f"{APP}:0443",
+    ],
 )
 def test_a_listed_origin_must_be_an_origin(listed: str) -> None:
-    """A path, a trailing slash or no scheme never matches what is sent."""
+    """What a browser never sends as ``Origin`` would never match it.
+
+    Browsers serialize an origin with a lowercase scheme and host, no user,
+    and no port when it is the scheme's default (WHATWG URL, origin).
+    """
     with pytest.raises(ValidationError, match="is not an origin"):
         Settings(cors_allowed_origins=(listed,))
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [
+        "http://localhost:3000",
+        "http://127.0.0.1:8080",
+        "http://[::1]:8080",
+        f"{APP}:8443",
+        "https://xn--caf-dma.example",
+    ],
+)
+def test_an_origin_a_browser_sends_is_accepted(listed: str) -> None:
+    """Hosts, addresses and ports other than the default are origins."""
+    assert Settings(cors_allowed_origins=(listed,)).cors_allowed_origins == (
+        listed,
+    )
 
 
 def test_credentials_are_refused_for_every_origin() -> None:
