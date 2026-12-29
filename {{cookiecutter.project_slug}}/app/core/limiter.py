@@ -5,11 +5,8 @@ time it is, which client is asking and what the limit is, so every result is
 decided by the arguments and the counts held so far. ``app/core/rate_limit.py``
 does the IO around it.
 
-A client gets ``limit`` requests in each window of ``window`` seconds. The
-window starts at the client's first request and ends ``window`` seconds
-later, when the count starts again. A fixed window is cheap, one count and
-one end time per client, but a client can use its limit twice around the end
-of a window: at most twice ``limit`` requests in any ``window`` seconds.
+See ``count_request`` for window accounting and ``WindowStore`` for eviction
+and memory bounds. Deployment limits are documented in README.md#rate-limiting.
 """
 
 import dataclasses
@@ -133,7 +130,7 @@ def pick_client(peer: str | None, proxied: str | None) -> str:
     address it saw, if the settings name one. A proxy adds the address to the
     end of the list, so the last one is the one to trust: the others are
     whatever the caller sent. A missing or malformed value, or none, falls
-    back to the ``peer`` that is connected, and then to ``UNKNOWN_CLIENT``.
+    back to the supplied ``peer``, and then to ``UNKNOWN_CLIENT``.
     """
     if proxied:
         client = parse_address(proxied.rsplit(",", 1)[-1])

@@ -39,8 +39,9 @@ def is_exempt(path: str) -> bool:
 class RateLimitMiddleware:
     """Refuse a client's requests over its limit with a 429 problem.
 
-    A client is told by its connection's address, or by the last address in
-    the header of ``proxy_header``, which only a proxy you trust may set.
+    A client is told by the server-reported address, or by the last address
+    in the header of ``proxy_header``, which only a proxy you trust may set.
+    See README.md#rate-limiting for proxy trust requirements.
     The 429 has ``Retry-After``, the seconds until the count starts again.
     The health routes are never limited. ``clock`` is where the time comes
     from.

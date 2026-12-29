@@ -121,15 +121,12 @@ class Settings(BaseSettings):
     hsts_enabled: bool = True
     hsts_max_age: int = Field(default=HSTS_MAX_AGE, ge=0)
 
-    # A per-process limit on the requests of each client; see
-    # app/core/rate_limit.py. Off by default: behind a proxy it needs the
-    # header that carries the client's address, or every client shares one.
+    # See README.md#rate-limiting for deployment and proxy trust requirements.
     rate_limit_enabled: bool = False
     # Requests a client may make in one window, and the window in seconds.
     rate_limit_requests: int = Field(default=RATE_LIMIT_REQUESTS, ge=1)
     rate_limit_window: int = Field(default=RATE_LIMIT_WINDOW, ge=1)
-    # The header a trusted proxy sets to the client's address, such as
-    # ``X-Forwarded-For``. None by default: the address of the connection.
+    # Proxy header formats and fallback behavior: README.md#rate-limiting.
     rate_limit_proxy_header: str | None = None
     # Clients whose count is kept: the bound on the memory of the limiter.
     rate_limit_max_clients: int = Field(default=RATE_LIMIT_CLIENTS, ge=1)
