@@ -3,6 +3,7 @@
 import dataclasses
 from typing import TYPE_CHECKING, Final
 
+from starlette._utils import get_route_path
 from starlette.datastructures import MutableHeaders
 
 if TYPE_CHECKING:
@@ -80,7 +81,7 @@ class SecurityHeadersMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        secured = SecuredResponse(send, self.headers_of(scope["path"]))
+        secured = SecuredResponse(send, self.headers_of(get_route_path(scope)))
         await self.app(scope, receive, secured.respond)
 
     def headers_of(self, path: str) -> tuple[tuple[str, str], ...]:

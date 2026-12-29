@@ -74,10 +74,14 @@ def build_app() -> FastAPI:
     return application
 
 
-def serve() -> TestClient:
+def serve(root_path: str = "") -> TestClient:
     """Serve the app, answering failures instead of raising them.
 
     A test calls this itself, after asking for ``json_logs``: pytest swaps
     the stream that stderr is, between a fixture and the test.
     """
-    return TestClient(build_app(), raise_server_exceptions=False)
+    return TestClient(
+        build_app(),
+        root_path=root_path,
+        raise_server_exceptions=False,
+    )
