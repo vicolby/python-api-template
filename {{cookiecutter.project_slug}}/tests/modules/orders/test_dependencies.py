@@ -26,3 +26,4 @@ async def test_service_announces_on_the_hub(
     assert service.publish == MessageHub.publish
     assert service.rates is stub_rates
     assert service.repository.session is session
+    assert service.keys.session is session

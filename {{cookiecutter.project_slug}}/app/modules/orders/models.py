@@ -63,6 +63,31 @@ class Order:
 
 @final
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Page:
+    """One page of orders, and where the next one starts, if there is one.
+
+    ``next_cursor`` is ``None`` on the last page.
+    """
+
+    orders: tuple[Order, ...]
+    next_cursor: str | None
+
+
+@final
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Placed:
+    """An order an idempotency key placed, and the request that did it.
+
+    ``fingerprint`` identifies the request, so that the key's next use can
+    tell a retry from a different request.
+    """
+
+    order: Order
+    fingerprint: str
+
+
+@final
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class OrderCreated(Event):
     """An order was placed."""
 

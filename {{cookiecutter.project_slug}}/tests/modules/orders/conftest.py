@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.engine import create_async_db_engine
-from app.modules.orders.repository import OrderRepository
+from app.modules.orders.repository import IdempotencyKeys, OrderRepository
 from app.modules.orders.service import OrderService
 
 if TYPE_CHECKING:
@@ -38,6 +38,20 @@ class Shell:
     published: Published
 
 
+def build_service(
+    session: AsyncSession,
+    rates: ExchangeRates,
+    published: Published,
+) -> OrderService:
+    """Build a service on the session, announcing to ``published``."""
+    return OrderService(
+        repository=OrderRepository(session),
+        keys=IdempotencyKeys(session),
+        rates=rates,
+        publish=published,
+    )
+
+
 @pytest.fixture
 async def engine(migrated_database_url: str) -> AsyncIterator[AsyncEngine]:
     """Give an engine on the test's own migrated database."""
@@ -54,11 +68,4 @@ async def shell(
     """Build a service on a session, with the stubbed rates API."""
     published = Published()
     async with AsyncSession(engine) as session:
-        yield Shell(
-            OrderService(
-                repository=OrderRepository(session),
-                rates=stub_rates,
-                publish=published,
-            ),
-            published,
-        )
+        yield Shell(build_service(session, stub_rates, published), published)

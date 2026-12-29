@@ -13,7 +13,16 @@ from returns.pipeline import is_successful
 
 from app.core.problems import problem_docs
 from app.modules.orders.dependencies import OrderServiceDep
-from app.modules.orders.schemas import OrderCreate, OrderRead, StatusUpdate
+from app.modules.orders.domain import DEFAULT_LIMIT
+from app.modules.orders.schemas import (
+    CursorQuery,
+    IdempotencyKeyHeader,
+    LimitQuery,
+    OrderCreate,
+    OrderPage,
+    OrderRead,
+    StatusUpdate,
+)
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 INVALID_REQUEST = problem_docs("The request is not valid")
@@ -24,7 +33,8 @@ INVALID_REQUEST = problem_docs("The request is not valid")
     status_code=HTTPStatus.CREATED,
     responses={
         HTTPStatus.UNPROCESSABLE_CONTENT: problem_docs(
-            "Unknown promo code or currency, or an invalid order",
+            "Unknown promo code or currency, an invalid order, or an "
+            "Idempotency-Key that placed another order",
         ),
         HTTPStatus.SERVICE_UNAVAILABLE: problem_docs(
             "Exchange rates unavailable",
@@ -34,16 +44,42 @@ INVALID_REQUEST = problem_docs("The request is not valid")
 async def create_order(
     request: OrderCreate,
     service: OrderServiceDep,
+    idempotency_key: IdempotencyKeyHeader = None,
 ) -> OrderRead:
-    """Place an order, answering it with its total in the customer's money."""
+    """Place an order, answering it with its total in the customer's money.
+
+    With an `Idempotency-Key`, repeating the request answers the same order
+    and places no other.
+    """
     outcome = await service.create(
         lines=[line.to_line() for line in request.lines],
         customer_currency=request.customer_currency,
         promo_code=request.promo_code,
+        idempotency_key=idempotency_key,
     )
     if not is_successful(outcome):
         raise outcome.failure()
     return OrderRead.from_order(outcome.unwrap())
+
+
+@router.get(
+    "",
+    responses={
+        HTTPStatus.UNPROCESSABLE_CONTENT: problem_docs(
+            "An invalid limit or cursor",
+        ),
+    },
+)
+async def list_orders(
+    service: OrderServiceDep,
+    limit: LimitQuery = DEFAULT_LIMIT,
+    cursor: CursorQuery = None,
+) -> OrderPage:
+    """Answer a page of orders by id, and the cursor of the next page."""
+    outcome = await service.list_page(limit=limit, cursor=cursor)
+    if not is_successful(outcome):
+        raise outcome.failure()
+    return OrderPage.from_page(outcome.unwrap())
 
 
 @router.get(

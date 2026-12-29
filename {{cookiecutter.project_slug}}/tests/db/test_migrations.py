@@ -24,7 +24,11 @@ def test_migrations_apply_to_an_empty_database(
     engine = create_db_engine(database_url)
     tables = set(inspect(engine).get_table_names())
     engine.dispose()
-    assert tables == {"alembic_version", "orders"}
+    assert tables == {
+        "alembic_version",
+        "orders",
+        "order_idempotency_keys",
+    }
 
 
 def test_models_match_the_migrations(alembic_config: Config) -> None:

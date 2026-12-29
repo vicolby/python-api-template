@@ -1,18 +1,21 @@
-"""The orders table."""
+"""The orders table and the idempotency keys of orders."""
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import Enum, Numeric, String
+from sqlalchemy import DateTime, Enum, ForeignKey, Numeric, String, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.mixin import TimestampMixin
 from app.modules.orders.models import Status
 
 STATUS_LENGTH: Final = 16
+KEY_LENGTH: Final = 255
+FINGERPRINT_LENGTH: Final = 64
 PROMO_LENGTH: Final = 32
 DOLLAR_DIGITS: Final = 14
 CUSTOMER_DIGITS: Final = 20
@@ -54,3 +57,26 @@ class OrderRow(TimestampMixin, Base):
     customer_total: Mapped[Decimal] = mapped_column(
         Numeric(CUSTOMER_DIGITS, CENTS)
     )
+
+
+class IdempotencyKeyRow(Base):
+    """The idempotency key an order was placed with, and its request.
+
+    A key is unique, so it places one order. Rows are never expired: delete
+    the old ones to end a key's life, and its next use places a new order.
+    """
+
+    __tablename__ = "order_idempotency_keys"
+
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("orders.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    key: Mapped[str] = mapped_column(String(KEY_LENGTH), unique=True)
+    fingerprint: Mapped[str] = mapped_column(String(FINGERPRINT_LENGTH))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+    )
+    order: Mapped[OrderRow] = relationship(lazy="raise")
+    """Never read: it tells SQLAlchemy to write an order before its key."""

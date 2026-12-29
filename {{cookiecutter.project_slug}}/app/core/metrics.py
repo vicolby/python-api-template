@@ -1,11 +1,11 @@
 """Request metrics with OpenTelemetry, exported over OTLP when enabled.
 
 Every request is counted and timed with the labels of its method, route and
-status. The route is the template of the path, such as ``/orders/{order_id}``,
-so that the number of series never grows with the ids callers send; a path
-that matches no route has no route label. The rate of requests is the count,
-the errors are the requests answered with a status of 500 or more, and the
-duration is a histogram in seconds.
+status. The route is the template of the path, such as
+``/v1/orders/{order_id}``, so that the number of series never grows with the
+ids callers send; a path that matches no route has no route label. The rate
+of requests is the count, the errors are the requests answered with a status
+of 500 or more, and the duration is a histogram in seconds.
 """
 
 import dataclasses
@@ -22,7 +22,7 @@ from opentelemetry.sdk.metrics.export import (
     PeriodicExportingMetricReader,
 )
 
-from app.core.telemetry import service_resource
+from app.core.telemetry import route_template, service_resource
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -80,7 +80,7 @@ def labels_of(scope: Scope, status: int) -> dict[str, Any]:
         ),
         "http.response.status_code": status,
     }
-    route = getattr(scope.get("route"), "path", None)
+    route = route_template(scope)
     if route is not None:
         labels["http.route"] = route
     return labels

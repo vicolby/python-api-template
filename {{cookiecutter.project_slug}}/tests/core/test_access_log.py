@@ -27,6 +27,18 @@ def test_one_record_is_logged_per_request(json_logs: JsonLogs) -> None:
     assert record["duration_ms"] >= 0
 
 
+def test_the_route_names_the_version_it_is_under(
+    json_logs: JsonLogs,
+) -> None:
+    """A router included under ``/v1`` is logged with the prefix."""
+    serve().get("/v1/things/42")
+
+    record = access_record(json_logs())
+
+    assert record["message"] == "GET /v1/things/{thing_id} 200"
+    assert record["route"] == "/v1/things/{thing_id}"
+
+
 def test_an_unmatched_path_is_not_logged(json_logs: JsonLogs) -> None:
     """A path that matches no route may hold anything, so it stays out."""
     response = serve().get("/no/such/secret-path")

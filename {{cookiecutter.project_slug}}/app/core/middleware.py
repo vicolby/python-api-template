@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Final
 from loguru import logger
 from starlette.datastructures import Headers, MutableHeaders
 
+from app.core.telemetry import route_template
+
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -103,7 +105,7 @@ def log_access(scope: Scope, exchange: Exchange) -> None:
     """Log one access record for an answered or failed request."""
     if exchange.status is None:
         return
-    route = getattr(scope.get("route"), "path", None)
+    route = route_template(scope)
     seconds = time.perf_counter() - exchange.started
     duration_ms = round(seconds * MILLISECONDS, 2)
     logger.bind(

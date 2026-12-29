@@ -30,7 +30,8 @@ my-service/
 │   ├── script.py.mako  # template of each new migration
 │   └── versions/
 │       ├── .gitkeep
-│       └── 20261228_1927_86a0ff603a63_create_orders.py  # the orders table
+│       ├── 20261228_1927_86a0ff603a63_create_orders.py  # the orders table
+│       └── 20261229_1121_72050ea0a2bb_create_order_idempotency_keys.py  # the idempotency keys of orders
 ├── alembic.ini
 ├── app/
 │   ├── __init__.py
@@ -46,7 +47,7 @@ my-service/
 │   │   ├── problems.py  # problem details responses, RFC 9457
 │   │   ├── routes.py  # liveness and readiness
 │   │   ├── schemas.py  # base pydantic schema, problem details
-│   │   └── telemetry.py  # OpenTelemetry tracing, exported over OTLP
+│   │   └── telemetry.py  # OpenTelemetry tracing, exported over OTLP, and the route template of a request
 │   ├── db/  # SQLAlchemy setup
 │   │   ├── __init__.py
 │   │   ├── base.py  # declarative base
@@ -67,16 +68,16 @@ my-service/
 │   │   └── orders/  # orders priced in USD, shown in the customer's currency
 │   │       ├── __init__.py
 │   │       ├── dependencies.py  # FastAPI Depends: builds the service
-│   │       ├── domain.py  # pure rules: total, discount, tax and statuses
+│   │       ├── domain.py  # pure rules: total, discount, tax, statuses, cursors and fingerprints
 │   │       ├── exceptions.py  # the failures the domain returns
 │   │       ├── handlers.py  # reacts to no event from other modules
 │   │       ├── models.py  # order, status and the events it publishes
-│   │       ├── orm.py  # the orders table
-│   │       ├── repository.py  # orders table IO, given a session
+│   │       ├── orm.py  # the orders and idempotency keys tables
+│   │       ├── repository.py  # orders and keys tables IO, given a session
 │   │       ├── routes.py  # the orders HTTP endpoints
 │   │       ├── schemas.py  # pydantic API schemas
 │   │       └── service.py  # thin shell: fetch, call the domain, act
-│   ├── routes.py  # registers every router
+│   ├── routes.py  # registers every router: the API under /v1, health at /health
 │   └── services/  # clients of external services
 │       ├── __init__.py
 │       ├── rates.py  # exchange-rates API client, on httpx, with timeouts and retries
@@ -110,6 +111,7 @@ my-service/
 │   │   ├── test_routes_timeout.py  # readiness and shutdown when a database hangs
 │   │   ├── test_telemetry.py
 │   │   ├── test_telemetry_crashes.py
+│   │   ├── test_telemetry_routes.py  # the whole route template, prefixes included
 │   │   ├── test_validation_problems.py
 │   │   └── traces.py  # traces a request in memory
 │   ├── db/
@@ -135,14 +137,23 @@ my-service/
 │   │       ├── conftest.py
 │   │       ├── test_dependencies.py
 │   │       ├── test_domain_conversion.py
+│   │       ├── test_domain_cursor.py  # cursors: round trip and refusals
+│   │       ├── test_domain_idempotency.py  # request fingerprints and key reuse
+│   │       ├── test_domain_pagination.py  # cutting pages, following cursors
 │   │       ├── test_domain_pricing.py
 │   │       ├── test_domain_properties.py
 │   │       ├── test_domain_status.py
 │   │       ├── test_repository.py
+│   │       ├── test_repository_keys.py  # the idempotency keys table
 │   │       ├── test_routes.py
 │   │       ├── test_routes_failures.py
+│   │       ├── test_routes_idempotency.py  # Idempotency-Key over HTTP
+│   │       ├── test_routes_pagination.py  # GET /v1/orders pages and cursors
 │   │       ├── test_routes_status.py
 │   │       ├── test_service_create.py
+│   │       ├── test_service_idempotency.py  # retries through the service
+│   │       ├── test_service_idempotency_race.py  # requests with one key at the same time
+│   │       ├── test_service_pagination.py  # pages through the service
 │   │       └── test_service_status.py
 │   ├── ports.py  # a port nothing listens on
 │   ├── postgres.py  # a real PostgreSQL for the tests, with testcontainers
@@ -159,6 +170,7 @@ my-service/
 │   ├── test_hub.py
 │   ├── test_lifespan.py  # a stopped app leaves no connection open
 │   ├── test_main.py
+│   ├── test_routes.py  # the API under /v1, health at /health
 │   ├── test_serving.py  # the app on a real uvicorn: one access line
 │   └── test_shutdown.py  # a stopped uvicorn keeps its last logs
 └── uv.lock  # locked dependencies
@@ -170,7 +182,8 @@ my-service/
 - **FastAPI on Python 3.14**, managed with [uv](https://docs.astral.sh/uv/), with `uv.lock` included. Every tool below supports this version.
 - **The module layout from [fastapi-best-practices#4](https://github.com/zhanymkanov/fastapi-best-practices/issues/4)**: `app/core/` for shared code, `app/db/` for the database, one package per business module in `app/modules/` (`routes.py`, `dependencies.py`, `schemas.py`, `handlers.py`, `models.py`, `domain.py`, `repository.py`, `service.py` or `services.py`, ...), `app/routes.py` registering every router, `app/hub.py` as the event hub, and `tests/` mirroring `app/`.
 - **[returns](https://github.com/dry-python/returns)** for failures as values: the pure rules of the `orders` module return `Result` (an unknown promo code, a status the state machine refuses). See [Errors]({{cookiecutter.project_slug}}/README.md#errors) for HTTP handling.
-- **A worked example, `orders`**: an order of items priced in USD and shown in the customer's currency, with `POST /orders`, `GET /orders/{id}` and `PUT /orders/{id}/status`. Its `domain.py` computes the total, discount and tax and holds the status state machine; its `repository.py` keeps orders in PostgreSQL; its service converts the total with a client of an exchange-rates API in `app/services/`.
+- **A worked example, `orders`**: an order of items priced in USD and shown in the customer's currency, with `POST /v1/orders`, `GET /v1/orders` (pages by cursor), `GET /v1/orders/{id}` and `PUT /v1/orders/{id}/status`. Its `domain.py` computes the total, discount and tax, holds the status state machine and encodes the cursors of the pages; its `repository.py` keeps orders in PostgreSQL; its service converts the total with a client of an exchange-rates API in `app/services/`.
+- **A versioned API, with pages and idempotent writes**: the routers of the modules are served under `/v1` (the health probes stay at `/health`), `GET /v1/orders` lists orders by opaque cursor with a bounded `limit`, and `POST /v1/orders` takes an optional `Idempotency-Key` header, so that a retried request answers the order it placed instead of placing another. Keys live in PostgreSQL behind a unique constraint, with no expiry and no cleanup job. See the [generated README]({{cookiecutter.project_slug}}/README.md#versioning-pagination-and-idempotency).
 - **Pure logic apart from IO**: independently testable domain functions with june boundary checks. The [generated README]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) explains module responsibilities, external-service clients and dependency wiring.
 - **A message hub** (`app/hub.py`) that awaits the asynchronous handlers in each module's `handlers.py` for every event a service publishes, so modules never import each other: `orders` publishes `OrderCreated` and `OrderStatusChanged`, and the small `notifications` module logs a message for each event. Handlers run sequentially in registry order, and their exceptions are logged without failing the publisher. Services are frozen, slotted dataclasses.
 - **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`, with request metrics. See the [generated README]({{cookiecutter.project_slug}}/README.md#logs-and-traces) for output formats, settings, request and trace correlation, access logging and exception handling.
@@ -179,7 +192,7 @@ my-service/
 - **Dependency and supply-chain checks**: dependency audits, Dependabot updates and local secret scanning. See [Dependency security]({{cookiecutter.project_slug}}/README.md#dependency-security) for their scope, schedules and maintenance.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
-- **[wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)** with every rule on and no ignores.
+- **[wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)** with every rule on and no ignores; only one limit is raised, `max-module-members`, which a `domain.py` of pure functions outgrows.
 - **pytest** with strict markers, plus [hypothesis](https://hypothesis.readthedocs.io/) for property tests; branch coverage is available through `make coverage`, and [mutmut](https://github.com/boxed/mutmut) mutation testing of the pure functions in `domain.py` through `make mutate`.
 - **[june](https://github.com/vicolby/june)** rules that enforce the layout, the import layers, the isolation of modules and the purity of `domain.py`; beyond that they hold no code-style rules.
 - pre-commit hooks and a GitHub Actions workflow. See the [generated README]({{cookiecutter.project_slug}}/README.md#start) for the checks each runs.

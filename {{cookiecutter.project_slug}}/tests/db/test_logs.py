@@ -28,7 +28,7 @@ def test_failed_order_does_not_log_request_values(
 
     with TestClient(create_app(), raise_server_exceptions=False) as client:
         response = client.post(
-            "/orders",
+            "/v1/orders",
             json={
                 "items": [
                     {

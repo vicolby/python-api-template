@@ -5,6 +5,8 @@ format = wemake
 show-source = true
 statistics = false
 doctests = true
+# domain.py holds a module's pure functions, and wemake's default allows seven.
+max-module-members = 15
 select = WPS, E999
 extend-exclude =
   .venv

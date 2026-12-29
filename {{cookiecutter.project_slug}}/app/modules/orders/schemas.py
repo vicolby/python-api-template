@@ -4,19 +4,54 @@ import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated, Final, Self
 
+from fastapi import Header, Query
 from pydantic import Field
 
 from app.core.schemas import BaseSchema
+from app.modules.orders.domain import MAX_LIMIT
 from app.modules.orders.models import Line, Status
 
 if TYPE_CHECKING:
-    from app.modules.orders.models import Order
+    from app.modules.orders.models import Order, Page
 
 SKU_LENGTH: Final = 64
 PROMO_LENGTH: Final = 32
+KEY_LENGTH: Final = 255
+CURSOR_LENGTH: Final = 22
 
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 """A three-letter ISO 4217 currency code."""
+IdempotencyKeyHeader = Annotated[
+    str | None,
+    Header(
+        min_length=1,
+        max_length=KEY_LENGTH,
+        pattern=r"^[\x21-\x7e]+$",
+        description=(
+            "Makes placing the order safe to retry: the same key and request "
+            "answer the same order, and the same key with another request is "
+            "refused."
+        ),
+    ),
+]
+"""The ``Idempotency-Key`` header: visible ASCII, at most 255 characters."""
+LimitQuery = Annotated[
+    int,
+    Query(
+        ge=1,
+        le=MAX_LIMIT,
+        description="The most orders to answer.",
+    ),
+]
+"""The ``limit`` query parameter, at most ``MAX_LIMIT`` orders."""
+CursorQuery = Annotated[
+    str | None,
+    Query(
+        max_length=CURSOR_LENGTH,
+        description="The ``next_cursor`` of the previous page.",
+    ),
+]
+"""The ``cursor`` query parameter: what the previous page answered."""
 
 
 class LineSchema(BaseSchema):
@@ -95,4 +130,21 @@ class OrderRead(BaseSchema):
             customer_currency=order.customer_currency,
             exchange_rate=order.exchange_rate,
             customer_total=order.customer_total,
+        )
+
+
+class OrderPage(BaseSchema):
+    """A page of orders, by id, and the cursor of the next page."""
+
+    orders: list[OrderRead]
+    next_cursor: str | None = Field(
+        description="Pass it as `cursor` for the next page; null on the last.",
+    )
+
+    @classmethod
+    def from_page(cls, page: Page) -> Self:
+        """Describe the page to the customer."""
+        return cls(
+            orders=[OrderRead.from_order(order) for order in page.orders],
+            next_cursor=page.next_cursor,
         )

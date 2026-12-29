@@ -89,3 +89,56 @@ async def test_a_status_not_committed_is_lost(engine: AsyncEngine) -> None:
         await OrderRepository(writing).set_status(ORDER.id, Status.PAID)
 
     assert await read(engine, ORDER.id) == ORDER
+
+
+def numbered(number: int) -> Order:
+    """Make an order whose id is ``number``, so ids order the orders."""
+    return dataclasses.replace(ORDER, id=uuid.UUID(int=number))
+
+
+FIRST = numbered(1)
+SECOND = numbered(2)
+THIRD = numbered(3)
+
+
+async def stored_all(engine: AsyncEngine, *orders: Order) -> None:
+    """Commit the orders, in one session."""
+    async with AsyncSession(engine) as writing:
+        repository = OrderRepository(writing)
+        for order in orders:
+            repository.add(order)
+        await repository.commit()
+
+
+async def listed(
+    engine: AsyncEngine,
+    after: uuid.UUID | None,
+    count: int,
+) -> list[Order]:
+    """List orders, in a session of its own."""
+    async with AsyncSession(engine) as reading:
+        return await OrderRepository(reading).list_after(after, count)
+
+
+@pytest.mark.anyio
+async def test_orders_are_listed_by_id(engine: AsyncEngine) -> None:
+    """Whatever the order they were stored in, the listing follows the ids."""
+    await stored_all(engine, THIRD, FIRST, SECOND)
+
+    assert await listed(engine, None, 10) == [FIRST, SECOND, THIRD]
+
+
+@pytest.mark.anyio
+async def test_a_listing_stops_at_the_count(engine: AsyncEngine) -> None:
+    """No more than the count asked for is read."""
+    await stored_all(engine, FIRST, SECOND, THIRD)
+
+    assert await listed(engine, None, 2) == [FIRST, SECOND]
+
+
+@pytest.mark.anyio
+async def test_a_listing_starts_after_the_id(engine: AsyncEngine) -> None:
+    """The order of the id itself is not listed again."""
+    await stored_all(engine, FIRST, SECOND, THIRD)
+
+    assert await listed(engine, FIRST.id, 10) == [SECOND, THIRD]

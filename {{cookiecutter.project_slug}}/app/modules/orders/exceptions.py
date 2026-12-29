@@ -17,3 +17,11 @@ class InvalidTransitionError(ConflictError):
 
 class OrderNotFoundError(NotFoundError):
     """No order has the requested id."""
+
+
+class InvalidCursorError(UnprocessableError):
+    """The cursor is not one this API gave out."""
+
+
+class IdempotencyKeyReusedError(UnprocessableError):
+    """The idempotency key already placed an order from another request."""
