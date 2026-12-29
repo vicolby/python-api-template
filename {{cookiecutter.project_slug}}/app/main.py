@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 
-from app.core import metrics, telemetry
+from app.core import hardening, metrics, telemetry
 from app.core.config import get_settings
 from app.core.exception_handlers import EXCEPTION_HANDLERS
 from app.core.logs import configure_logging, drain_logging
@@ -44,7 +44,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     """Build the application from the settings, with logs, metrics, traces.
 
-    Telemetry comes last, so that its span is open around the middleware.
+    The request context is added after the hardening, so that it wraps it:
+    a 413 or a refused preflight still carries the request id and is in the
+    access log. Telemetry comes last, so that its span is open around the
+    middleware.
     """
     settings = get_settings()
     configure_logging(settings)
@@ -55,6 +58,7 @@ def create_app() -> FastAPI:
         exception_handlers=dict(EXCEPTION_HANDLERS),
     )
     application.include_router(api_router)
+    hardening.configure_hardening(application, settings)
     application.add_middleware(RequestContextMiddleware)
     application.state.metrics_provider = metrics.configure_metrics(
         application,
