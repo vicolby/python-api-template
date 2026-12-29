@@ -58,7 +58,7 @@ def test_uvicorn_access_records_are_dropped() -> None:
     messages: list[str] = []
     logger.add(messages.append, format="{message}")
 
-    access_logger.info("GET /health 200")
+    access_logger.info("GET /health/live 200")
 
     assert not messages
 

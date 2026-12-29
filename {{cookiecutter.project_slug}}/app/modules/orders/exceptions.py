@@ -1,13 +1,19 @@
-"""The failures of the orders module, returned as values by its functions."""
+"""The failures of the orders module, returned as values by its functions.
+
+Each is an ``ApiError``, so a route raises the failure it was given and the
+core's handlers answer it as a problem.
+"""
+
+from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
 
 
-class UnknownPromoCodeError(ValueError):
+class UnknownPromoCodeError(UnprocessableError):
     """The promo code is not one the shop gives."""
 
 
-class InvalidTransitionError(ValueError):
+class InvalidTransitionError(ConflictError):
     """The order cannot move from its status to the requested one."""
 
 
-class OrderNotFoundError(LookupError):
+class OrderNotFoundError(NotFoundError):
     """No order has the requested id."""

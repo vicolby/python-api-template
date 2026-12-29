@@ -57,7 +57,7 @@ def serving() -> Iterator[str]:
 def test_a_request_is_logged_once(json_logs: JsonLogs) -> None:
     """Uvicorn's own access log is off, so only the app's record remains."""
     with serving() as url:
-        response = httpx.get(f"{url}/health")
+        response = httpx.get(f"{url}/health/live")
     entries = json_logs()
 
     access = access_records(entries)

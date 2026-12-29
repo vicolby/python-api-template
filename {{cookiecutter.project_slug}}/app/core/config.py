@@ -1,10 +1,15 @@
 """Settings, read from the environment."""
 
 import functools
-from typing import Literal
+from typing import Final, Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+POOL_TIMEOUT: Final = 10.0
+POOL_RECYCLE: Final = 1800
+STATEMENT_TIMEOUT: Final = 30.0
+READY_TIMEOUT: Final = 2.0
 
 
 class Settings(BaseSettings):
@@ -38,6 +43,20 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://postgres:postgres@localhost:5432/postgres",
     )
+    # Connections kept open, and extra ones opened under load.
+    database_pool_size: int = Field(default=5, gt=0)
+    database_max_overflow: int = Field(default=10, ge=0)
+    # Seconds a request waits for a free connection before it fails.
+    database_pool_timeout: float = Field(default=POOL_TIMEOUT, gt=0)
+    # Seconds after which a connection is replaced, before a firewall or
+    # the server closes it silently.
+    database_pool_recycle: int = Field(default=POOL_RECYCLE, gt=0)
+    # Seconds to open a connection to the server.
+    database_connect_timeout: int = Field(default=5, gt=0)
+    # Seconds PostgreSQL lets one statement run before it cancels it.
+    database_statement_timeout: float = Field(default=STATEMENT_TIMEOUT, gt=0)
+    # Seconds the readiness probe waits for the database to answer.
+    ready_timeout: float = Field(default=READY_TIMEOUT, gt=0)
 
 
 @functools.cache

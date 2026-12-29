@@ -1,4 +1,4 @@
-.PHONY: install run migrate migration format lint typecheck test coverage mutate june-verify june check
+.PHONY: install run image migrate migration format lint typecheck test coverage mutate june-verify june check
 
 install:  ## Install the locked dependencies and the git hooks
 	uv sync --locked
@@ -6,6 +6,9 @@ install:  ## Install the locked dependencies and the git hooks
 
 run:  ## Serve the app with reload
 	uv run --locked uvicorn app.main:app --reload --no-access-log
+
+image:  ## Build the container image
+	docker build --tag {{ cookiecutter.project_slug }} .
 
 migrate:  ## Apply every database migration
 	uv run --locked alembic upgrade head

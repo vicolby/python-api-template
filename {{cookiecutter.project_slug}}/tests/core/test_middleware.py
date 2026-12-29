@@ -10,6 +10,7 @@ from loguru import logger
 from app.core.config import get_settings
 from tests.core.probes import REQUEST_ID_HEADER, serve
 from tests.logs import access_records
+from tests.problems import PROBLEM
 
 if TYPE_CHECKING:
     from tests.logs import JsonLogs
@@ -23,7 +24,7 @@ UNSAFE_IDS = (
     "ünïcode".encode(),
     b"",
 )
-HEALTH = "/health"
+HEALTH = "/health/live"
 PLAIN = "text/plain"
 HTML = "text/html"
 DEBUG_VARIABLE = "{{ cookiecutter.__env_prefix }}DEBUG"
@@ -85,17 +86,17 @@ def test_the_request_id_ends_with_the_request(
 
 
 @pytest.mark.parametrize("accept", [PLAIN, HTML])
-def test_a_crash_is_rendered_plainly(
+def test_a_crash_is_answered_as_a_problem(
     accept: str,
     json_logs: JsonLogs,
 ) -> None:
-    """Without debug the framework answers a crash with plain text."""
+    """Without debug a crash is a generic problem, whatever is accepted."""
     response = serve().get("/boom", headers={"Accept": accept})
 
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-    assert response.headers["content-type"].partition(";")[0] == PLAIN
+    assert response.headers["content-type"] == PROBLEM
     assert REQUEST_ID_HEADER not in response.headers
-    assert response.text == "Internal Server Error"
+    assert response.json()["title"] == "Internal Server Error"
     assert access_records(json_logs())[0]["status"] == (
         HTTPStatus.INTERNAL_SERVER_ERROR
     )

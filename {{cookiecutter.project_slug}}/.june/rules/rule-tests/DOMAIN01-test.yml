@@ -12,6 +12,9 @@ valid:
   - files: # a generic module at the top of app/
       app/users/domain.py: "from app.users.models import User"
       app/users/models.py: ""
+  - files: # the failures every module shares hold no IO
+      app/modules/orders/domain.py: "from app.core.exceptions import ConflictError"
+      app/core/exceptions.py: ""
   - files: # standard library and third-party imports are checked by DOMAIN02
       app/modules/orders/domain.py: "import dataclasses\nfrom decimal import Decimal"
 invalid:
@@ -86,6 +89,14 @@ invalid:
   - files:
       app/modules/orders/domain.py: "from app.core import telemetry"
       app/core/telemetry.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.core import problems"
+      app/core/problems.py: ""
+    reports: [app/modules/orders/domain.py:1]
+  - files:
+      app/modules/orders/domain.py: "from app.core.exception_handlers import handle_api_error"
+      app/core/exception_handlers.py: ""
     reports: [app/modules/orders/domain.py:1]
   - files:
       app/modules/orders/domain.py: "from app import routes"

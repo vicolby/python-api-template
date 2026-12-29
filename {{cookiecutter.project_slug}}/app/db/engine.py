@@ -1,10 +1,10 @@
 """The engines, and the session each request works with."""
 
 import functools
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Final
 
 from fastapi import Depends
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -19,15 +19,51 @@ if TYPE_CHECKING:
 
     from sqlalchemy import Engine
 
+MILLISECONDS: Final = 1000
+
 
 def create_db_engine(url: str) -> Engine:
     """Build a synchronous engine, for Alembic and for tests' setup code."""
     return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
+def connection_options(url: str, statement_timeout: float) -> str:
+    """Give the server options of the URL, with the statement timeout added.
+
+    The options of ``connect_args`` replace those of the URL, so the URL's
+    own, such as a ``search_path``, are kept in front of the timeout.
+    """
+    found = make_url(url).query.get("options", ())
+    options = [found] if isinstance(found, str) else list(found)
+    milliseconds = round(statement_timeout * MILLISECONDS)
+    options.append(f"-c statement_timeout={milliseconds}")
+    return " ".join(options)
+
+
 def create_async_db_engine(url: str) -> AsyncEngine:
-    """Build the engine the service works with, checking connections on use."""
-    return create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
+    """Build the engine the service works with, from the pool settings.
+
+    Connections are checked on use and replaced when old. A connection that
+    cannot be opened fails after a few seconds, and PostgreSQL cancels any
+    statement that runs longer than the statement timeout.
+    """
+    settings = get_settings()
+    return create_async_engine(
+        url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        pool_size=settings.database_pool_size,
+        max_overflow=settings.database_max_overflow,
+        pool_timeout=settings.database_pool_timeout,
+        pool_recycle=settings.database_pool_recycle,
+        connect_args={
+            "connect_timeout": settings.database_connect_timeout,
+            "options": connection_options(
+                url,
+                settings.database_statement_timeout,
+            ),
+        },
+    )
 
 
 @functools.cache

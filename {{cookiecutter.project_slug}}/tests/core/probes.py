@@ -8,6 +8,7 @@ from loguru import logger
 from starlette.responses import StreamingResponse
 
 from app.main import create_app
+from tests.core.problem_routes import router as problem_router
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -55,6 +56,7 @@ def build_app() -> FastAPI:
     """Build the real app, with the routes of this module."""
     application = create_app()
     application.include_router(router)
+    application.include_router(problem_router)
     return application
 
 

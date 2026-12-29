@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.problems import PROBLEM, problem
+
 if TYPE_CHECKING:
     from tests.modules.conftest import Shop
 
@@ -36,9 +38,11 @@ def test_shipped_order_cannot_go_back_to_new(shop: Shop) -> None:
     response = shop.move(order_id, "new")
 
     assert response.status_code == HTTPStatus.CONFLICT
-    assert response.json() == {
-        "detail": "An order cannot go from shipped to new",
-    }
+    assert response.headers["content-type"] == PROBLEM
+    assert response.json() == problem(
+        HTTPStatus.CONFLICT,
+        "An order cannot go from shipped to new",
+    )
     assert shop.read(order_id).json()[STATUS] == SHIPPED
 
 

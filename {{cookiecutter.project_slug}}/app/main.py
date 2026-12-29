@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI
 
 from app.core.config import get_settings
+from app.core.exception_handlers import EXCEPTION_HANDLERS
 from app.core.logs import configure_logging, drain_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.telemetry import configure_telemetry
-from app.db.engine import dispose_engine
+from app.db import engine, probe
 from app.routes import api_router
 from app.services.rates import close_exchange_rates
 
@@ -18,15 +19,18 @@ if TYPE_CHECKING:
 
 
 @contextlib.asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Serve requests, then close the connections the service opened.
 
     The logs are drained last, so that nothing logged while stopping is lost.
     """
     async with contextlib.AsyncExitStack() as shutdown:
         shutdown.callback(drain_logging, get_settings())
-        shutdown.push_async_callback(dispose_engine)
+        shutdown.push_async_callback(engine.dispose_engine)
         shutdown.push_async_callback(close_exchange_rates)
+        database_probe = probe.DatabaseProbe()
+        application.state.database_probe = database_probe
+        shutdown.push_async_callback(database_probe.close)
         yield
 
 
@@ -41,6 +45,7 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         debug=settings.debug,
         lifespan=lifespan,
+        exception_handlers=dict(EXCEPTION_HANDLERS),
     )
     application.include_router(api_router)
     application.add_middleware(RequestContextMiddleware)

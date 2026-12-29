@@ -20,6 +20,14 @@ jobs:
       - run: make typecheck
       - run: make test
 
+  image:
+    # The Dockerfile is code too: it must still build from the locked
+    # dependencies.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: make image
+
   june:
     # june judges what a change adds, so it needs a pull request or merge group base.
     if: github.event_name != 'push'

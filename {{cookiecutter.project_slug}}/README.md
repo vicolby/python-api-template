@@ -2,7 +2,7 @@
 
 {{ cookiecutter.project_description }}
 
-A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: the pure rules in `domain.py` return `Result` from [returns](https://github.com/dry-python/returns), and IO stays in the repository, the service and the clients in `app/services/`. Modules never import each other: they talk through events on an asynchronous message hub, logs go through [loguru](https://github.com/Delgan/loguru) as text or JSON, with request and trace ids, traces through OpenTelemetry, and the database is PostgreSQL, set up with SQLAlchemy and Alembic.
+A FastAPI service on Python 3.14, held to a strict standard by ruff, mypy, wemake-python-styleguide and june. Failures are values: the pure rules in `domain.py` return `Result` from [returns](https://github.com/dry-python/returns), and IO stays in the repository, the service and the clients in `app/services/`. Modules never import each other: they talk through events on an asynchronous message hub, logs go through [loguru](https://github.com/Delgan/loguru) as text or JSON, with request and trace ids, traces through OpenTelemetry, the database is PostgreSQL, set up with SQLAlchemy and Alembic, API errors follow the [shared error handling](#errors), and a `Dockerfile` builds the image the service runs in.
 
 ## Start
 
@@ -26,11 +26,12 @@ make check                  # lint, typecheck, test, june verify
 | `make migrate` | `alembic upgrade head`: applies every database migration |
 | `make migration m="add notes"` | `alembic revision --autogenerate`: writes a migration from the changes to the ORM models |
 | `make run` | `uvicorn` with reload and without its own access log, which the app's access record replaces |
+| `make image` | `docker build`: the container image of the service, described in [Container image](#container-image) |
 | `make june-verify` | `june verify`: every rule in `.june/rules` against its examples |
 | `make june` | `june verify`, then judges this branch against the default branch |
 | `make format` | `ruff format` and `ruff check --fix` |
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main`, pull requests and merge groups, and june on pull requests and merge groups.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main`, pull requests and merge groups, builds the image, and runs june on pull requests and merge groups.
 
 ## Layout
 
@@ -39,13 +40,13 @@ app/
 ├── main.py                  # create_app() and the ASGI app
 ├── routes.py                # registers every router
 ├── hub.py                   # MessageHub: awaits each event's handlers
-├── core/                    # shared: settings, logs, request ids and access log, traces, events, base schemas, health route
-├── db/                      # SQLAlchemy base, mixins, async engine and sessions
+├── core/                    # shared: settings, logs, request ids and access log, traces, events, base schemas, problem details and their handlers, health routes
+├── db/                      # SQLAlchemy base, mixins, async engine, sessions and readiness probe
 ├── services/                # clients of external services
 │   └── rates.py             # the exchange-rates API client, on httpx
 └── modules/
     ├── orders/              # orders priced in USD, shown in the customer's currency
-    │   ├── routes.py        # HTTP: maps the service Result to responses
+    │   ├── routes.py        # the orders HTTP endpoints
     │   ├── dependencies.py  # FastAPI Depends objects: builds the service
     │   ├── schemas.py       # pydantic API schemas
     │   ├── models.py        # the order, its status and its events
@@ -62,6 +63,7 @@ app/
         ├── routes.py        # empty router: no HTTP endpoints
         └── schemas.py       # no request or response schemas
 alembic/                     # database migrations, configured by alembic.ini
+Dockerfile                   # the image: multi-stage, with uv, as an unprivileged user
 tests/                       # mirrors app/
 ├── core/
 ├── db/
@@ -75,9 +77,9 @@ tests/                       # mirrors app/
 
 | Request | Does |
 | --- | --- |
-| `POST /orders` with `{"items": [{"sku": "book", "unit_price": "19.99", "quantity": 2}], "customer_currency": "EUR", "promo_code": "WELCOME10"}` | Places the order (HTTP 201), priced in dollars with its discount and tax, with the total converted at the exchange rate of the moment. An unknown promo code or currency is HTTP 422, and an unreachable rates API is HTTP 502 |
-| `GET /orders/{id}` | Answers the order as it was placed: the rate is stored with it, so reading never calls the rates API. HTTP 404 for an unknown id |
-| `PUT /orders/{id}/status` with `{"status": "paid"}` | Moves the order to `new`, `paid`, `shipped` or `cancelled` if the state machine allows (HTTP 409 if not) |
+| `POST /orders` with `{"items": [{"sku": "book", "unit_price": "19.99", "quantity": 2}], "customer_currency": "EUR", "promo_code": "WELCOME10"}` | Places the order (HTTP 201), priced in dollars with its discount and tax, with the total converted at the exchange rate of the moment. An unknown promo code or currency is HTTP 422, and an unreachable rates API is HTTP 502, both as [problems](#errors) |
+| `GET /orders/{id}` | Answers the order as it was placed: the rate is stored with it, so reading never calls the rates API. HTTP 404, as a problem, for an unknown id |
+| `PUT /orders/{id}/status` with `{"status": "paid"}` | Moves the order to `new`, `paid`, `shipped` or `cancelled` if the state machine allows (HTTP 409, as a problem, if not) |
 
 `domain.py` holds the rules: `price` takes the promo code's share off the subtotal, then charges 8% tax on the rest, rounding to cents with halves up, and `next_status` allows new to paid or cancelled and paid to shipped or cancelled, so nothing leaves shipped or cancelled and nothing goes back to new. Amounts are rounded to two decimals in every currency, so a currency without minor units, such as JPY, still shows cents. `service.py` gets the rate from `app/services/rates.py`, calls the domain, stores the order through `repository.py` and publishes `OrderCreated` or `OrderStatusChanged`. The orders API has no authentication or ownership checks, so any caller can read and change any order: a real service must add access control before it serves real customers. The only sample promo code is `WELCOME10`, matched exactly, and currency codes must be three uppercase letters. Amounts are `Decimal`, and the API writes them as strings; the API's `items` are the `lines` of the Python code, because wemake-python-styleguide forbids the name `items`.
 
@@ -96,7 +98,7 @@ Each module keeps the decisions apart from the IO, so the decisions can be teste
 | `service.py` | A thin dataclass shell: fetches data through IO, passes it to the domain, then persists or announces the result | Holds business rules; decides without the domain |
 | `dependencies.py` | The FastAPI `Depends` objects of the module's routes, such as `OrderServiceDep` | Sits in `routes.py` |
 
-A rule that needs the time takes it as an argument, such as `now: datetime`: the service reads the clock and the domain function compares. `OrderService.create` shows the shape: it calls `domain.price(...)`, asks the rates client for the rate, stores the order through the repository and publishes an event once the transaction is committed. A module that stores nothing needs no `repository.py`. A failure the domain returns (an unknown promo code) is a `Result` value; a failure of IO (the rates API is down) is an exception, which the route maps to HTTP.
+A rule that needs the time takes it as an argument, such as `now: datetime`: the service reads the clock and the domain function compares. `OrderService.create` shows the shape: it calls `domain.price(...)`, asks the rates client for the rate, stores the order through the repository and publishes an event once the transaction is committed. A module that stores nothing needs no `repository.py`. A failure the domain returns (an unknown promo code) is a `Result` value; a failure of IO (the rates API is down) is an exception. See [Errors](#errors) for HTTP handling.
 
 Clients of external services, such as a mailer or an object store, do not live in modules, and a module has no `clients.py`: each client is a file in the root `app/services/`, and a module's service receives the client it needs. `app/services/rates.py` is the example: `ExchangeRates`, on [httpx](https://www.python-httpx.org/), asks the Frankfurter API for the price of one dollar in a currency and raises `UnknownCurrencyError` or `RatesUnavailableError`. Its tests build it on `httpx.MockTransport`, so no test reaches the network. Configure the base URL and timeout with `{{ cookiecutter.__env_prefix }}RATES_URL` and `{{ cookiecutter.__env_prefix }}RATES_TIMEOUT`. `LAYOUT01` allows `app/services/`, `LAYOUT02` rejects a `clients.py` in a module, `LAYER13` keeps `app/services/` from importing modules, and `DOMAIN01` keeps `domain.py` from importing it.
 
@@ -132,7 +134,7 @@ The JSON fields are:
 | `trace_id`, `span_id` | on every record logged inside an OpenTelemetry span, as hexadecimal |
 | `exception` | the traceback, with no variable values, when the record has an exception |
 
-`RequestContextMiddleware` (`app/core/middleware.py`) takes the `X-Request-ID` of the request, or makes one, and binds it to records inside its context with `logger.contextualize`. Responses sent through the middleware carry the `X-Request-ID` header. A value that is not 1 to 128 letters, digits, dots, dashes or underscores is replaced, so a caller cannot forge log lines. A crash is logged by the middleware with its traceback and request id, then re-raised. The framework renders HTTP 500, including its configured debug traceback when `{{ cookiecutter.__env_prefix }}DEBUG=true`. Those framework error responses bypass the middleware's response wrapper and carry no request-id header. If a streaming response has already started, its existing status and header remain. The middleware's exception record still carries the request id in both cases.
+`RequestContextMiddleware` (`app/core/middleware.py`) takes the `X-Request-ID` of the request, or makes one, and binds it to records inside its context with `logger.contextualize`. Responses sent through the middleware carry the `X-Request-ID` header. A value that is not 1 to 128 letters, digits, dots, dashes or underscores is replaced, so a caller cannot forge log lines. A crash is logged by the middleware with its traceback and request id, then re-raised. The framework renders HTTP 500: a generic problem (see [Errors](#errors)), or its debug traceback when `{{ cookiecutter.__env_prefix }}DEBUG=true`. Those framework error responses bypass the middleware's response wrapper and carry no request-id header. If a streaming response has already started, its existing status and header remain. The middleware's exception record still carries the request id in both cases.
 
 The same middleware logs one access record per request: `method`, the route template (`/orders/{order_id}`, never the raw path), `status` and `duration_ms`. A crash before response start is logged with status 500; a crash after response start keeps the status already sent. A path that matches no route has `"route": null`. Request and response bodies, headers, query strings and raw paths are never logged, and tracebacks never show variable values (`diagnose=False`). SQLAlchemy statement errors show only their exception type and stack locations in both formats, omitting messages and chains because PostgreSQL diagnostics can contain request values. Both database engines also hide bound SQL parameters. Uvicorn's own access log is off, so a request is not logged twice: `make run` passes `--no-access-log`, and `configure_logging` silences the `uvicorn.access` logger even when the server starts without that flag.
 
@@ -142,9 +144,66 @@ The tests that read the logs ask for the `json_logs` fixture (`tests/logs.py`), 
 
 ## Database
 
-`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the async engine and `get_session`, a FastAPI dependency (`SessionDep`) giving each request its own `AsyncSession`. Pass that session to the repositories that need it, and commit in the code that owns the transaction: `OrderService` commits before it publishes. `create_db_engine` is the synchronous engine, for Alembic and the tests' setup code, and the application closes the connections when it shuts down. The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, and it defaults to the PostgreSQL that `docker-compose.yml` starts (driver `psycopg`). The database tests need no setup: they start their own PostgreSQL container (the fixtures are in `tests/postgres.py`), so Docker must be running, and the GitHub Actions runners have it. Each test gets a copy of a migrated database, and each module of such tests sets `pytestmark = pytest.mark.docker`. The async tests are marked `@pytest.mark.anyio`.
+`app/db/` holds the SQLAlchemy setup: `Base` (the declarative base, with named constraints), `TimestampMixin`, and `engine.py` with the async engine and `get_session`, a FastAPI dependency (`SessionDep`) giving each request its own `AsyncSession`. `probe.py` holds the bounded database readiness query. Pass that session to the repositories that need it, and commit in the code that owns the transaction: `OrderService` commits before it publishes. `create_db_engine` is the synchronous engine, for Alembic and the tests' setup code, and the application closes the connections when it shuts down. The pool and the timeouts of the async engine are described in [Health and shutdown](#health-and-shutdown). The URL is `{{ cookiecutter.__env_prefix }}DATABASE_URL`, and it defaults to the PostgreSQL that `docker-compose.yml` starts (driver `psycopg`). The database tests need no setup: they start their own PostgreSQL container (the fixtures are in `tests/postgres.py`), so Docker must be running, and the GitHub Actions runners have it. Each test gets a copy of a migrated database, and each module of such tests sets `pytestmark = pytest.mark.docker`. The async tests are marked `@pytest.mark.anyio`.
 
 Alembic reads `Base.metadata` and the same URL. Define a model in a module's `orm.py` and import it from code the module's routes reach, so that importing `app.routes` registers it, then run `make migration m="add notes"`, review the new file in `alembic/versions/`, and `make migrate`. A test fails when the models differ from the migrations.
+
+## Errors
+
+With `{{ cookiecutter.__env_prefix }}DEBUG=false` (the default), the handlers in `app/core/exception_handlers.py` answer failures as `application/problem+json`, the problem details of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), so no module invents an error shape. See [Logs and traces](#logs-and-traces) for debug tracebacks and failures after a streaming response has started.
+
+```json
+{"type": "about:blank", "title": "Conflict", "status": 409, "detail": "An order cannot go from shipped to new"}
+```
+
+`type` is `about:blank`, so the `title` is the name of the status, and `detail` says what went wrong in this request. The answers:
+
+| Failure | Status | `detail` |
+| --- | --- | --- |
+| An exception that subclasses `NotFoundError`, `ConflictError` or `UnprocessableError` from `app/core/exceptions.py` (also `BadGatewayError` and `UnavailableError`) | 404, 409, 422 (502, 503) | the message of the exception |
+| A request that fails validation: its body, query, path or headers | 422 | `The request is not valid.`, with `errors`: a `loc`, `msg` and `type` for each field, and nothing of its input |
+| An error of the framework, such as an unknown path or a wrong method | its own, such as 404 or 405, with its headers | none |
+| Any other exception | 500 | `The service failed to handle the request.`: no exception name, message or traceback. The middleware logged the exception with its request id |
+
+The domain returns its failures as values, and its exceptions subclass those of the core: `UnknownPromoCodeError` is an `UnprocessableError`, `InvalidTransitionError` a `ConflictError` and `OrderNotFoundError` a `NotFoundError`. A route that is given a failure raises it (`raise outcome.failure()`), and the handlers choose the status, so a route never maps a failure to a response. `RatesUnavailableError` is a `BadGatewayError` whose `detail` says only that the rates are unavailable, since its message may name the API's address: an exception whose message is not safe for the caller overrides `detail`. A failure answered with a status of 500 or more is logged with its type and its cause's, never with a message.
+
+Describe a route's failures in its `responses` with `problem_docs("No such order")` from `app/core/problems.py`, so that the OpenAPI document shows the problem schema, as `application/problem+json` (FastAPI also lists it as `application/json`). A route with path, query or body parameters lists its 422 this way too, with `problem_docs("The request is not valid")`, or FastAPI documents its own `HTTPValidationError`, which the API never answers. `ERROR01` fails a module that uses `HTTPException`, which would set an error shape of its own.
+
+## Health and shutdown
+
+| Route | Answers | Use it as |
+| --- | --- | --- |
+| `GET /health/live` | 200 `{"status": "ok"}` while the process runs. It asks nothing of the database | the liveness probe: a platform restarts the service when it fails, and a database outage must not do that |
+| `GET /health/ready` | 200 `{"status": "ok"}` when the database answers `SELECT 1` within `{{ cookiecutter.__env_prefix }}READY_TIMEOUT` seconds (2 by default), else a 503 problem | the readiness probe: a platform stops sending requests while it fails, and recovers when the database does |
+
+When the application stops, its lifespan (`app/main.py`) closes what the service opened, in this order: the client of the exchange-rates API (`close_exchange_rates`), the pooled database connections (`dispose_engine`), then the logs. A client added in `app/services/` gets a `close_...` function in the same way, and a line in the lifespan.
+
+Readiness has at most one database probe in flight. If it times out, the response does not wait for the driver's cancellation cleanup, and further probes answer 503 until that cleanup finishes. Shutdown finishes any pending probe before closing the clients and pool.
+
+The connections to PostgreSQL are bounded, so that a slow or absent database fails requests rather than hanging them. They are set by variables, with these defaults:
+
+| Variable | Default | Sets |
+| --- | --- | --- |
+| `{{ cookiecutter.__env_prefix }}DATABASE_POOL_SIZE` | 5 | connections kept open |
+| `{{ cookiecutter.__env_prefix }}DATABASE_MAX_OVERFLOW` | 10 | extra connections opened under load, closed when idle |
+| `{{ cookiecutter.__env_prefix }}DATABASE_POOL_TIMEOUT` | 10 | seconds a request waits for a free connection |
+| `{{ cookiecutter.__env_prefix }}DATABASE_POOL_RECYCLE` | 1800 | seconds after which a connection is replaced, before a firewall or the server drops it silently |
+| `{{ cookiecutter.__env_prefix }}DATABASE_CONNECT_TIMEOUT` | 5 | seconds to open a connection |
+| `{{ cookiecutter.__env_prefix }}DATABASE_STATEMENT_TIMEOUT` | 30 | seconds PostgreSQL lets a statement run before it cancels it, added to any `options` of the URL, such as a `search_path` |
+
+Connections are also checked before use (`pool_pre_ping`). The limits belong to the engine of the service: the synchronous engine of Alembic and the tests' setup code does not add a statement timeout, so that a slow migration is not cancelled by the service's limit. Keep the total of `POOL_SIZE` and `MAX_OVERFLOW`, times the number of processes, under the server's `max_connections`.
+
+## Container image
+
+`make image` builds the `Dockerfile` into an image named after the project. Its build copies uv from a dedicated stage, installs the locked dependencies without the dev group in a builder stage (`uv sync --locked`, cached by layer, so only a change of `uv.lock` or `pyproject.toml` reinstalls them), then copies the virtualenv, `app/`, `alembic/` and `alembic.ini` onto a clean `python:3.14-slim-trixie` runtime image. The service runs as the unprivileged user `app` (uid 10001), which owns nothing in `/app`. `.dockerignore` keeps `.git`, `.venv`, `.env`, the tests and the tool caches out of the build context.
+
+```sh
+make image
+docker run --rm --stop-timeout 10 --publish 8000:8000 --env {{ cookiecutter.__env_prefix }}DATABASE_URL=postgresql+psycopg://user:password@host:5432/db {{ cookiecutter.project_slug }}
+docker run --rm --env {{ cookiecutter.__env_prefix }}DATABASE_URL=... {{ cookiecutter.project_slug }} alembic upgrade head
+```
+
+The image logs JSON (`{{ cookiecutter.__env_prefix }}LOG_FORMAT=json`) and listens on port 8000. Its `HEALTHCHECK` asks `/health/live` every 30 seconds, with Python since the image has no `curl`: it checks the process, not the database, so a database outage does not restart the container; point a platform's readiness probe at `/health/ready`. `uvicorn` is the process that receives SIGTERM: it stops listening, waits up to 8 seconds for requests in flight, then runs the shutdown above. `docker stop` on an idle container exits with status 0. While a request is still draining, the healthcheck can fail during shutdown and the engine may kill the container after its stop timeout, giving exit status 137. Set the stop grace period to cover the slowest request and cleanup, and raise uvicorn's graceful timeout for requests longer than 8 seconds. Set the container's stop timeout explicitly with `docker run --stop-timeout 10` as above, or use `docker stop --timeout 10` for an existing container.
 
 ## june rules
 
@@ -156,10 +215,11 @@ Alembic reads `Base.metadata` and the same URL. Define a model in a module's `or
 | `LAYOUT02`, `LAYOUT03` | business and generic modules have routes, schemas, handlers and mirrored tests; both service spellings are allowed, and `domain.py`, `repository.py` and `dependencies.py` are optional |
 | `LAYOUT05`, `LAYOUT06` | `tests/` mirrors `app/` |
 | `LAYOUT07` | `app/db/` holds the declarative base and the engine |
-| `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, the settings in `app/config.py` or `app/core/`, or the logging, tracing and middleware in `app/core/` or `app/extensions/` |
+| `DOMAIN01` | `domain.py` does not import a repository, service, routes, handlers, dependencies, ORM model, `app/db/`, the clients in `app/services/`, the hub, the settings in `app/config.py` or `app/core/`, or the logging, tracing, middleware, problems, exception handlers and routes in `app/core/` or `app/extensions/`; `app/core/exceptions.py` holds no IO and is allowed |
 | `DOMAIN02` | `domain.py` does not import an IO library: sqlalchemy, alembic, psycopg, httpx, requests, aiohttp, fastapi, starlette, loguru, logging, opentelemetry, pydantic_settings, subprocess or socket |
 | `DOMAIN03` | `domain.py` does not read the clock, randomness or the environment: `datetime.now()`, `time.time()`, `random.choice()`, `uuid.uuid4()`, `os.environ` and the like, also when imported by name or passed by reference |
 | `LAYER01`, `LAYER10`, `LAYER11`, `LAYER12`, `LAYER13` | shared and infrastructure packages (`core`, `db`, `utils`, `extensions`, `services`) do not import business modules or app entry points |
+| `ERROR01` | a module does not use `HTTPException`: it raises the exceptions of `app/core/exceptions.py`, which `app/core/exception_handlers.py` answers as problems |
 | `MODULE01` | a module in `app/modules/` does not import another module, including its package or a type annotation: only `app/hub.py` connects them (`app/routes.py`, `app/main.py`, `tests/` and `alembic/` may import any module); react to its events with a function in your `handlers.py` instead |
 | `CYCLE01`, `CYCLE02` | dependency cycles between business modules and between generic modules are rejected using a module graph for each layout; cycles between files inside one module are allowed |
 

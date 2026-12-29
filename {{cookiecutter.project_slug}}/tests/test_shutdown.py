@@ -2,21 +2,14 @@
 
 import os
 import signal
-import socket
 import subprocess
 import sys
 from typing import IO
 
 from tests.logs import LOG_FORMAT_VARIABLE
+from tests.ports import free_port
 
 STOP_TIMEOUT = 10.0
-
-
-def free_port() -> int:
-    """Return a port nothing listens on."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
 
 
 def wait_for_startup(stderr: IO[str]) -> None:
