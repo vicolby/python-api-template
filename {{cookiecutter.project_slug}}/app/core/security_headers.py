@@ -98,15 +98,16 @@ class SecurityHeadersMiddleware:
 def configure_security_headers(
     application: FastAPI,
     settings: Settings,
-) -> None:
+    app: ASGIApp,
+) -> ASGIApp:
     """Add the security headers to the responses of the application."""
     docs_paths = (
         application.docs_url,
         application.redoc_url,
         application.swagger_ui_oauth2_redirect_url,
     )
-    application.add_middleware(
-        SecurityHeadersMiddleware,
+    return SecurityHeadersMiddleware(
+        app,
         hsts_max_age=settings.hsts_max_age if settings.hsts_active else None,
         docs_paths=frozenset(path for path in docs_paths if path),
     )

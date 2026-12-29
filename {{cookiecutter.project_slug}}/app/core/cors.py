@@ -5,12 +5,12 @@ from typing import TYPE_CHECKING
 from starlette.middleware.cors import CORSMiddleware
 
 if TYPE_CHECKING:
-    from fastapi import FastAPI
+    from starlette.types import ASGIApp
 
     from app.core.config import Settings
 
 
-def configure_cors(application: FastAPI, settings: Settings) -> None:
+def configure_cors(application: ASGIApp, settings: Settings) -> ASGIApp:
     """Answer cross-origin requests of the origins in the settings.
 
     With no origin listed, which is the default, the middleware is not added:
@@ -19,9 +19,9 @@ def configure_cors(application: FastAPI, settings: Settings) -> None:
     are off unless the settings turn them on for listed origins.
     """
     if not settings.cors_allowed_origins:
-        return
-    application.add_middleware(
-        CORSMiddleware,
+        return application
+    return CORSMiddleware(
+        application,
         allow_origins=settings.cors_allowed_origins,
         allow_methods=settings.cors_allowed_methods,
         allow_headers=settings.cors_allowed_headers,

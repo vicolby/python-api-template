@@ -99,10 +99,6 @@ invalid:
       app/core/cors.py: ""
     reports: [app/modules/orders/domain.py:1]
   - files:
-      app/modules/orders/domain.py: "from app.core import body_limit"
-      app/core/body_limit.py: ""
-    reports: [app/modules/orders/domain.py:1]
-  - files:
       app/modules/orders/domain.py: "from app.core import hardening"
       app/core/hardening.py: ""
     reports: [app/modules/orders/domain.py:1]

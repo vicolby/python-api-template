@@ -17,7 +17,6 @@ RATES_ATTEMPTS: Final = 3
 RATES_BACKOFF: Final = 0.2
 CORS_MAX_AGE: Final = 600
 HSTS_MAX_AGE: Final = 31_536_000
-MAX_BODY_BYTES: Final = 1_048_576
 # The environments where the service is not served over HTTPS by default.
 LOCAL_ENVIRONMENTS: Final = frozenset(("development", "local", "test"))
 # What a browser sends as ``Origin``: a scheme, a host and maybe a port.
@@ -101,9 +100,6 @@ class Settings(BaseSettings):
     # environment is a local one; set it to force it on or off.
     hsts_enabled: bool | None = None
     hsts_max_age: int = Field(default=HSTS_MAX_AGE, gt=0)
-
-    # Bytes of a request body the service reads before it answers 413.
-    max_body_bytes: int = Field(default=MAX_BODY_BYTES, gt=0)
 
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://postgres:postgres@localhost:5432/postgres",

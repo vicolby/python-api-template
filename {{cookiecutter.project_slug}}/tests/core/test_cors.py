@@ -3,6 +3,10 @@
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
 from tests.core.browser import (
     ALLOW_CREDENTIALS,
     ALLOW_ORIGIN,
@@ -14,7 +18,7 @@ from tests.core.browser import (
     preflight,
 )
 from tests.core.probes import serve
-from tests.problems import PROBLEM
+from tests.problems import PROBLEM, problem, read_problem
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -113,3 +117,72 @@ def test_credentials_follow_the_setting(
 
     assert ALLOW_CREDENTIALS not in off.headers
     assert on.headers[ALLOW_CREDENTIALS] == "true"
+
+
+@pytest.mark.parametrize("debug", ["false", "true"])
+@pytest.mark.parametrize("origin", [APP, OTHER])
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        ("/things/abc", HTTPStatus.UNPROCESSABLE_CONTENT),
+        ("/nowhere", HTTPStatus.NOT_FOUND),
+        ("/problems/conflict", HTTPStatus.CONFLICT),
+        ("/boom", HTTPStatus.INTERNAL_SERVER_ERROR),
+    ],
+)
+def test_error_responses_follow_the_origin_policy(
+    configure: Callable[[str, str], None],
+    debug: str,
+    origin: str,
+    path: str,
+    status: HTTPStatus,
+) -> None:
+    """The origin allowlist applies to handled and framework-rendered errors."""
+    configure(ORIGINS, APP)
+    configure("DEBUG", debug)
+
+    response = serve().get(path, headers={ORIGIN: origin})
+
+    assert response.status_code == status
+    assert response.headers.get(ALLOW_ORIGIN) == (
+        APP if origin == APP else None
+    )
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.usefixtures("unreachable_database")
+def test_a_database_outage_is_readable_by_a_listed_origin(
+    configure: Callable[[str, str], None],
+) -> None:
+    """A real order request exposes the documented 500 problem to a browser."""
+    configure(ORIGINS, APP)
+    with TestClient(create_app(), raise_server_exceptions=False) as client:
+        response = client.get(
+            "/orders/00000000-0000-0000-0000-000000000001",
+            headers={ORIGIN: APP},
+        )
+
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert response.headers[ALLOW_ORIGIN] == APP
+    assert read_problem(response) == problem(
+        HTTPStatus.INTERNAL_SERVER_ERROR,
+        "The service failed to handle the request.",
+    )
+
+
+@pytest.mark.parametrize("origin", [APP, OTHER])
+def test_preflights_carry_security_headers(
+    configure: Callable[[str, str], None],
+    origin: str,
+) -> None:
+    """Both allowed and refused preflights carry the documented safeguards."""
+    configure(ORIGINS, APP)
+
+    response = serve().options(HEALTH, headers=preflight(origin))
+
+    assert response.status_code == (
+        HTTPStatus.OK if origin == APP else HTTPStatus.BAD_REQUEST
+    )
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "no-referrer"

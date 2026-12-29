@@ -13,6 +13,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 
 from app.core.config import Settings, get_settings
 from app.core.telemetry import configure_telemetry
+from tests.core.browser import ALLOW_ORIGIN, APP, ORIGIN
 from tests.core.probes import REQUEST_ID_HEADER, build_app
 
 if TYPE_CHECKING:
@@ -34,6 +35,7 @@ def test_crashes_are_recorded_on_the_server_span(
 ) -> None:
     """Crashes before and after response start retain tracing diagnostics."""
     monkeypatch.setenv("{{ cookiecutter.__env_prefix }}DEBUG", str(debug))
+    monkeypatch.setenv("{{ cookiecutter.__env_prefix }}CORS_ALLOWED_ORIGINS", APP)
     get_settings.cache_clear()
     exporter = InMemorySpanExporter()
     application = build_app()
@@ -45,13 +47,13 @@ def test_crashes_are_recorded_on_the_server_span(
     assert provider is not None
 
     with TestClient(application, raise_server_exceptions=False) as client:
-        assert (
-            client.get(
-                path,
-                headers={REQUEST_ID_HEADER: "req-traced-crash"},
-            ).status_code
-            == status
+        response = client.get(
+            path,
+            headers={REQUEST_ID_HEADER: "req-traced-crash", ORIGIN: APP},
         )
+        assert response.status_code == status
+        assert response.headers[ALLOW_ORIGIN] == APP
+        assert response.headers["x-content-type-options"] == "nosniff"
     provider.force_flush()
     FastAPIInstrumentor.uninstrument_app(application)
     provider.shutdown()

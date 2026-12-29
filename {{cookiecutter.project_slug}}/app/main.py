@@ -1,7 +1,7 @@
 """The ASGI application: ``uvicorn app.main:app``."""
 
 import contextlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from fastapi import FastAPI
 
@@ -16,6 +16,10 @@ from app.services.rates import close_exchange_rates
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+
+    from starlette.types import Receive, Scope, Send
+
+    from app.core.config import Settings
 
 METRICS_SHUTDOWN_TIMEOUT = 5000
 
@@ -41,24 +45,40 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         yield
 
 
-def create_app() -> FastAPI:
-    """Build the application from the settings, with logs, metrics, traces.
+class Application(FastAPI):
+    """Keep HTTP policies outside the framework's error renderer."""
 
-    The request context is added after the hardening, so that it wraps it:
-    a 413 or a refused preflight still carries the request id and is in the
-    access log. Telemetry comes last, so that its span is open around the
-    middleware.
-    """
+    def __init__(self, settings: Settings) -> None:
+        """Build the framework and wrap its complete ASGI entry point."""
+        super().__init__(
+            title=settings.app_name,
+            debug=settings.debug,
+            lifespan=lifespan,
+            exception_handlers=dict(EXCEPTION_HANDLERS),
+        )
+        self.http_app = hardening.configure_hardening(
+            self,
+            settings,
+            super().__call__,
+        )
+
+    @override
+    async def __call__(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+    ) -> None:
+        """Serve HTTP policies around normal and framework error responses."""
+        await self.http_app(scope, receive, send)
+
+
+def create_app() -> FastAPI:
+    """Build the application from the settings, with logs, metrics, traces."""
     settings = get_settings()
     configure_logging(settings)
-    application = FastAPI(
-        title=settings.app_name,
-        debug=settings.debug,
-        lifespan=lifespan,
-        exception_handlers=dict(EXCEPTION_HANDLERS),
-    )
+    application = Application(settings)
     application.include_router(api_router)
-    hardening.configure_hardening(application, settings)
     application.add_middleware(RequestContextMiddleware)
     application.state.metrics_provider = metrics.configure_metrics(
         application,
