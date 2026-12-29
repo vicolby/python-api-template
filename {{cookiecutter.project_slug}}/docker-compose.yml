@@ -1,5 +1,6 @@
 # PostgreSQL for local development: `docker compose up -d --wait`.
-# The user and password match the default of the DATABASE_URL setting.
+# The user and password match the default of the DATABASE_URL setting, a
+# throwaway for local development only: set the real URL in the environment.
 services:
   postgres:
     image: postgres:18

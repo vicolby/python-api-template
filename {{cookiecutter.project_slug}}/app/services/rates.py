@@ -126,6 +126,13 @@ class ExchangeRates:
         return _LatestRates.model_validate_json(response.content).rates[code]
 
 
+def bearer_headers(key: pydantic.SecretStr | None) -> dict[str, str]:
+    """Authorize requests with the API key, when there is one."""
+    if key is None:
+        return {}
+    return {"Authorization": f"Bearer {key.get_secret_value()}"}
+
+
 @functools.cache
 def get_exchange_rates() -> ExchangeRates:
     """Return the client of the configured API, built once."""
@@ -133,6 +140,7 @@ def get_exchange_rates() -> ExchangeRates:
     return ExchangeRates(
         httpx.AsyncClient(
             base_url=settings.rates_url,
+            headers=bearer_headers(settings.rates_api_key),
             timeout=httpx.Timeout(
                 settings.rates_timeout,
                 connect=settings.rates_connect_timeout,

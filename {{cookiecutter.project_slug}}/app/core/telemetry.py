@@ -1,6 +1,7 @@
 """Tracing with OpenTelemetry, exported over OTLP when enabled."""
 
 from typing import TYPE_CHECKING, Final
+from urllib.parse import unquote
 
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
     OTLPSpanExporter,
@@ -24,6 +25,28 @@ CONTEXT_KEY: Final = "effective_route_context"
 def service_resource(settings: Settings) -> Resource:
     """Name the service, as every span and metric it exports says."""
     return Resource.create({SERVICE_NAME: settings.app_name})
+
+
+def parse_header(pair: str) -> tuple[str, str]:
+    """Read one ``name=value`` header, naming no value if it is malformed."""
+    name, separator, text = pair.partition("=")
+    if not separator or not name.strip():
+        message = "the OTLP headers must be name=value pairs"
+        raise ValueError(message)
+    return unquote(name.strip()), unquote(text.strip())
+
+
+def otlp_headers(settings: Settings) -> dict[str, str] | None:
+    """Read the headers of the OTLP exporters from the secret setting.
+
+    The value is ``name=value,name=value``, each part percent-encoded, as
+    OpenTelemetry's own ``OTEL_EXPORTER_OTLP_HEADERS``. This is where the
+    secret is revealed, and no message says more than that it is malformed.
+    """
+    if settings.otel_headers is None:
+        return None
+    pairs = settings.otel_headers.get_secret_value().split(",")
+    return dict(parse_header(pair) for pair in pairs)
 
 
 def route_template(scope: Scope) -> str | None:
@@ -59,7 +82,11 @@ def configure_telemetry(
     provider = TracerProvider(resource=service_resource(settings))
     provider.add_span_processor(
         BatchSpanProcessor(
-            exporter or OTLPSpanExporter(endpoint=settings.otel_endpoint),
+            exporter
+            or OTLPSpanExporter(
+                endpoint=settings.otel_endpoint,
+                headers=otlp_headers(settings),
+            ),
         ),
     )
     FastAPIInstrumentor.instrument_app(application, tracer_provider=provider)

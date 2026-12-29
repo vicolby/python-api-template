@@ -99,6 +99,7 @@ my-service/
 │   │   ├── page_routes.py  # a route that sets a security header itself
 │   │   ├── probes.py  # the app with routes that log and fail
 │   │   ├── problem_routes.py  # routes that fail as the modules do
+│   │   ├── secrets.py  # secret values to look for in what the service shows
 │   │   ├── test_access_log.py
 │   │   ├── test_config.py
 │   │   ├── test_cors.py  # off by default, preflights, listed origins
@@ -119,6 +120,8 @@ my-service/
 │   │   ├── test_routes.py
 │   │   ├── test_routes_database.py  # readiness follows a real database
 │   │   ├── test_routes_timeout.py  # readiness and shutdown when a database hangs
+│   │   ├── test_secrets.py  # secret settings are masked and read on request
+│   │   ├── test_secrets_output.py  # no secret in logs, problems or spans
 │   │   ├── test_security_headers.py  # the headers and the policy of the docs
 │   │   ├── test_telemetry.py
 │   │   ├── test_telemetry_crashes.py
@@ -175,6 +178,7 @@ my-service/
 │   │   ├── test_rates.py
 │   │   ├── test_rates_backoff.py
 │   │   ├── test_rates_final.py  # 4xx and nonsense are not retried
+│   │   ├── test_rates_key.py
 │   │   ├── test_rates_problems.py
 │   │   ├── test_rates_retries.py
 │   │   └── test_rates_settings.py
@@ -200,6 +204,7 @@ my-service/
 - **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`, with request metrics. See the [generated README]({{cookiecutter.project_slug}}/README.md#logs-and-traces) for output formats, settings, request and trace correlation, access logging and exception handling.
 - **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine with a bounded pool and a statement timeout, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
 - **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors), [request metrics]({{cookiecutter.project_slug}}/README.md#metrics) (count, errors and duration by route template, over OpenTelemetry) and an [external client with timeouts and retries]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) (exponential backoff with jitter on [tenacity](https://tenacity.readthedocs.io/), a 503 when the service stays down) and [HTTP hardening]({{cookiecutter.project_slug}}/README.md#http-hardening): CORS that is off until origins are listed, security headers (`nosniff`, framing, referrer policy, a restrictive Content-Security-Policy that keeps the docs pages working, and HSTS). See the generated README for configuration and behavior.
+- **Secrets that stay secret**: the database URL, the optional rates API key and the OTLP headers are pydantic `SecretStr` settings, masked in `repr`, dumps, logs, problems and spans, and revealed only where they are used. Tests assert it. See [Secrets]({{cookiecutter.project_slug}}/README.md#secrets).
 - **Dependency and supply-chain checks**: dependency audits, Dependabot updates and local secret scanning. See [Dependency security]({{cookiecutter.project_slug}}/README.md#dependency-security) for their scope, schedules and maintenance.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.

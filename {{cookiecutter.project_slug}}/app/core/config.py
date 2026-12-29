@@ -77,8 +77,13 @@ class Settings(BaseSettings):
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4318/v1/traces"
     otel_metrics_endpoint: str = "http://localhost:4318/v1/metrics"
+    # Headers sent to the OTLP endpoints, as ``name=value,name=value``, such
+    # as an ``Authorization`` token. A secret: read it where it is used.
+    otel_headers: SecretStr | None = None
 
     rates_url: str = "https://api.frankfurter.dev"
+    # Sent as a bearer token when set; the public API needs none.
+    rates_api_key: SecretStr | None = None
     # Seconds to open a connection to the rates API, and then to write to it,
     # read from it or wait for a free connection, in each attempt.
     rates_connect_timeout: float = Field(
