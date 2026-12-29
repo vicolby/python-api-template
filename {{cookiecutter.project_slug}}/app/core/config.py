@@ -52,8 +52,7 @@ class Settings(BaseSettings):
     rates_timeout: float = Field(default=RATES_TIMEOUT, gt=0)
     # Requests to the rates API for one rate, the first included.
     rates_attempts: int = Field(default=RATES_ATTEMPTS, ge=1)
-    # Seconds before the first retry: each retry waits twice as long as the
-    # one before it, plus up to this much, at random.
+    # Base delay and maximum additive jitter; see app/services/retry.py.
     rates_backoff: float = Field(default=RATES_BACKOFF, gt=0)
 
     database_url: SecretStr = SecretStr(

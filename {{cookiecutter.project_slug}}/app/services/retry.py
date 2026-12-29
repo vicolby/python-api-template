@@ -1,9 +1,9 @@
 """When and how a client asks an external service again.
 
 A request that fails for a reason that may pass, a network failure, a
-timeout or a 5xx answer, is made again after a pause that doubles each time,
-with jitter, up to a number of attempts. Any other answer, a 4xx included, is
-final: asking again would not change it.
+timeout or a 5xx answer, is made again with capped exponential backoff and
+additive jitter. Any other answer, a 4xx included, is final: asking again
+would not change it.
 """
 
 from typing import TYPE_CHECKING, Final
@@ -47,10 +47,11 @@ def retrying(
 ) -> tenacity.AsyncRetrying:
     """Retry transient failures, at most ``attempts`` times in all.
 
-    The pause before the first retry is ``backoff`` seconds, each next one
-    is twice as long, and up to ``backoff`` seconds of jitter are added, so
-    that clients that failed together do not return together. The last
-    failure is raised as it was. ``sleep`` is how the pause is waited for.
+    The base delay starts at ``backoff`` seconds and doubles each time.
+    Up to ``backoff`` seconds of jitter are added independently to each
+    delay, then the pause is capped at ``MAX_BACKOFF``. This keeps clients
+    that failed together from returning together. The last failure is
+    raised as it was. ``sleep`` is how the pause is waited for.
     """
     return tenacity.AsyncRetrying(
         retry=tenacity.retry_if_exception(is_transient),

@@ -142,9 +142,9 @@ def configure_metrics(
     """Measure the requests of the application, when telemetry is enabled.
 
     As with traces, the provider belongs to the application and is never made
-    global. The metrics go to ``reader``, which defaults to an exporter of
-    the OTLP endpoint in the settings, run every minute and when the
-    application shuts down.
+    global. The metrics go to ``reader``, which defaults to a periodic
+    exporter of the OTLP endpoint in the settings. The caller must retain
+    and shut down the returned provider, as ``app.main.lifespan`` does.
     """
     if not settings.otel_enabled:
         return None

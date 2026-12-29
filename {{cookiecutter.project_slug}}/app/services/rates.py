@@ -68,10 +68,8 @@ class _LatestRates(pydantic.BaseModel):
 class ExchangeRates:
     """Quotes the price of one US dollar in other currencies.
 
-    A rate is asked for at most ``attempts`` times. The pause before the
-    first retry is ``backoff`` seconds, then each is twice as long as the
-    one before, with up to ``backoff`` seconds of jitter added, and never
-    more than ``retry.MAX_BACKOFF``. ``sleep`` is how the client waits.
+    Retry policy is defined by ``app.services.retry.retrying``. ``sleep``
+    is how the client waits between attempts.
     """
 
     client: httpx.AsyncClient
