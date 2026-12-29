@@ -26,12 +26,14 @@ from app.modules.orders.schemas import (
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 INVALID_REQUEST = problem_docs("The request is not valid")
+UNREADABLE_BODY = problem_docs("The body of the request cannot be read")
 
 
 @router.post(
     "",
     status_code=HTTPStatus.CREATED,
     responses={
+        HTTPStatus.BAD_REQUEST: UNREADABLE_BODY,
         HTTPStatus.UNPROCESSABLE_CONTENT: problem_docs(
             "Unknown promo code or currency, an invalid order, or an "
             "Idempotency-Key that placed another order",
@@ -103,6 +105,7 @@ async def read_order(
 @router.put(
     "/{order_id}/status",
     responses={
+        HTTPStatus.BAD_REQUEST: UNREADABLE_BODY,
         HTTPStatus.NOT_FOUND: problem_docs("No such order"),
         HTTPStatus.CONFLICT: problem_docs("The status cannot change so"),
         HTTPStatus.UNPROCESSABLE_CONTENT: INVALID_REQUEST,

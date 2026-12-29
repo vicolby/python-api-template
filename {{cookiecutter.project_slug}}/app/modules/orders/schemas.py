@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from app.modules.orders.models import Order, Page
 
 SKU_LENGTH: Final = 64
+SKU_PATTERN: Final = r"^[^\x00]+$"
+"""Any text but a null character, which PostgreSQL cannot store in JSON."""
 PROMO_LENGTH: Final = 32
 KEY_LENGTH: Final = 255
 CURSOR_LENGTH: Final = 22
@@ -57,7 +59,11 @@ CursorQuery = Annotated[
 class LineSchema(BaseSchema):
     """A product ordered, priced in US dollars."""
 
-    sku: str = Field(min_length=1, max_length=SKU_LENGTH)
+    sku: str = Field(
+        min_length=1,
+        max_length=SKU_LENGTH,
+        pattern=SKU_PATTERN,
+    )
     unit_price: Decimal = Field(gt=0, max_digits=8, decimal_places=2)
     quantity: int = Field(ge=1, le=1000)
 

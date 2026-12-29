@@ -42,6 +42,16 @@ def test_unknown_promo_code_answers_unprocessable(
     )
 
 
+def test_a_null_in_a_sku_is_refused(shop: Shop) -> None:
+    """PostgreSQL cannot store a null character in text, so it is refused."""
+    line = dict(BOOK) | {"sku": "bo\x00ok"}
+
+    response = shop.post(items=[line])
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    assert response.headers["content-type"] == PROBLEM
+
+
 def test_unknown_currency_answers_unprocessable(shop: Shop) -> None:
     """A currency the rates API does not quote becomes HTTP 422."""
     response = shop.post(customer_currency="XXX")

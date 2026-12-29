@@ -1,6 +1,7 @@
-.PHONY: install run image migrate migration format lint typecheck test coverage mutate audit june-verify june check
+.PHONY: install run image migrate migration format lint typecheck test fuzz coverage mutate audit june-verify june check
 
 PIP_AUDIT_VERSION := 2.10.1
+FUZZ_MAX_EXAMPLES ?= 500
 
 install:  ## Install the locked dependencies and the git hooks
 	uv sync --locked
@@ -30,8 +31,11 @@ lint:  ## ruff (lint and format) and wemake-python-styleguide
 typecheck:  ## mypy, strict
 	uv run --locked mypy .
 
-test:  ## pytest
-	uv run --locked pytest
+test:  ## pytest, without the fuzz tests that make fuzz runs
+	uv run --locked pytest -m "not fuzz"
+
+fuzz:  ## Schemathesis: generate requests from the OpenAPI document, up to FUZZ_MAX_EXAMPLES for each operation
+	FUZZ_MAX_EXAMPLES=$(FUZZ_MAX_EXAMPLES) uv run --locked pytest -m fuzz
 
 coverage:  ## Optional branch coverage report
 	uv run --locked pytest --cov=app --cov-branch --cov-report=term-missing
@@ -50,4 +54,4 @@ june:  ## Judge this branch against the default branch with june
 	june verify
 	june
 
-check: lint typecheck test june-verify  ## Local checks; audit and image run separately
+check: lint typecheck test fuzz june-verify  ## Local checks; audit and image run separately

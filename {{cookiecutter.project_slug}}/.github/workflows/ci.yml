@@ -24,6 +24,7 @@ jobs:
       - run: make lint
       - run: make typecheck
       - run: make test
+      - run: make fuzz
 
   audit:
     # The locked dependencies, dev group included, against known vulnerabilities.

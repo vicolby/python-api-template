@@ -13,14 +13,15 @@ git init && make install    # dependencies from uv.lock, plus the pre-commit hoo
 docker compose up -d --wait # PostgreSQL for local development
 make migrate                # apply the database migrations
 make run                    # http://127.0.0.1:8000/docs
-make check                  # lint, typecheck, test, june verify
+make check                  # lint, typecheck, test, fuzz, june verify
 ```
 
 | Target | Runs |
 | --- | --- |
 | `make lint` | `ruff check`, `ruff format --check`, `flake8` with every wemake-python-styleguide rule; `.flake8` raises one limit, `max-module-members` to 15, so that a `domain.py` may hold the pure functions of its module |
 | `make typecheck` | `mypy` in strict mode, with the returns and pydantic plugins |
-| `make test` | `pytest` with strict markers; the tests marked `docker` start PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running (`uv run pytest -m "not docker"` skips them) |
+| `make test` | `pytest` with strict markers, without the tests marked `fuzz`; the tests marked `docker` start PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running (`uv run pytest -m "not docker"` skips them) |
+| `make fuzz` | [Schemathesis](https://schemathesis.readthedocs.io/) generates requests from the OpenAPI document and sends them to the app, as described in [Fuzzing the API](#fuzzing-the-api) |
 | `make coverage` | Optional branch coverage report, with no coverage threshold |
 | `make mutate` | Optional [mutmut](https://github.com/boxed/mutmut) run: changes the pure functions in `domain.py` and lists the changes no test notices |
 | `make migrate` | `alembic upgrade head`: applies every database migration |
@@ -32,7 +33,7 @@ make check                  # lint, typecheck, test, june verify
 | `make june` | `june verify`, then judges this branch against the default branch |
 | `make format` | `ruff format` and `ruff check --fix` |
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main`, pull requests and merge groups, builds the image, and runs june on pull requests and merge groups. See [Dependency security](#dependency-security) for dependency audit coverage and local secret scanning.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, test and fuzz on pushes to `main`, pull requests and merge groups, builds the image, and runs june on pull requests and merge groups. See [Dependency security](#dependency-security) for dependency audit coverage and local secret scanning.
 
 ## Layout
 
@@ -223,6 +224,24 @@ With `{{ cookiecutter.__env_prefix }}DEBUG=false` (the default), the handlers in
 The domain returns its failures as values, and its exceptions subclass those of the core: `UnknownPromoCodeError`, `InvalidCursorError` and `IdempotencyKeyReusedError` are `UnprocessableError`s, `InvalidTransitionError` a `ConflictError` and `OrderNotFoundError` a `NotFoundError`. A route that is given a failure raises it (`raise outcome.failure()`), and the handlers choose the status, so a route never maps a failure to a response. `RatesUnavailableError` is an `UnavailableError` (503) whose `detail` says only that the rates are unavailable, since its message may name the API's address: an exception whose message is not safe for the caller overrides `detail`. A failure answered with a status of 500 or more is logged with its type and its cause's, never with a message.
 
 Describe a route's failures in its `responses` with `problem_docs("No such order")` from `app/core/problems.py`, so that the OpenAPI document shows the problem schema, as `application/problem+json` (FastAPI also lists it as `application/json`). A route with path, query or body parameters lists its 422 this way too, with `problem_docs("The request is not valid")`, or FastAPI documents its own `HTTPValidationError`, which the API never answers. `ERROR01` fails a module that uses `HTTPException`, which would set an error shape of its own.
+
+## Fuzzing the API
+
+`tests/modules/test_openapi_fuzz.py` reads `/openapi.json` and uses [Schemathesis](https://schemathesis.readthedocs.io/) to generate requests for every operation under `/v1`: requests the document allows, and requests that break it, such as a wrong type, a missing field, a value out of range or a cursor that is not one. It sends them to the ASGI app in the process, with no network and no server, on a migrated PostgreSQL that testcontainers starts, as the other database tests do, so Docker must be running. One database serves every operation, so that what one request placed, the next reads. Each response is checked against:
+
+- the document: the status is one the route lists, the headers and the body follow the schema, and the content type is the one listed;
+- the service: no request, valid or not, makes it answer a 5xx or raise an exception, and data that breaks the document is refused;
+- the [problem](#errors) shape: every failed response is an `application/problem+json` whose `status` is the response's status.
+
+The document alone cannot say which currencies the service quotes, which promo codes it knows, or which orders and cursors exist, so almost every generated request would be refused at once. `tests/modules/fuzz_steering.py` places a few orders first, and then, for requests that follow the document, swaps in what the service knows: a quoted currency, a known promo code, a valid price, the id of a placed order, the cursor after it, an `Idempotency-Key` from a few that are used again, and one order in five exactly as another was placed, so that the key answers the same order. It also gives some skus text a database may not take, such as a null character. Requests that break the document are not touched: they must be refused.
+
+The run is bounded and the same every time: Hypothesis is `derandomize`d, so a run depends on the code and not on chance, with at most `FUZZ_MAX_EXAMPLES` examples for each operation and 5 seconds for each example. `pytest` uses 50 examples for each operation, a few seconds in all, and `make fuzz`, which CI runs, uses 500, about 15 seconds. For a deeper run, once in a while or before a release, raise the bound:
+
+```sh
+make fuzz FUZZ_MAX_EXAMPLES=5000
+```
+
+A failure prints the request that caused it as a `curl` command. Turn it into a test beside the others, fix the service or the document, and keep both. The check that valid data is accepted (`positive_data_acceptance`) is off: the document cannot say which cursors are cursors, and pydantic writes a `Decimal` as a number or a string that may be empty, which is wider than what the API takes, so a valid request is sometimes refused with a 422, which is documented. A new route under `/v1` is fuzzed as soon as it is in the document; a route that needs its own known values adds them in `fuzz_steering.py`. Authentication is not tested: the API has none.
 
 ## HTTP hardening
 

@@ -152,34 +152,36 @@ my-service/
 │   ├── modules/
 │   │   ├── __init__.py
 │   │   ├── conftest.py  # the app on a real database, with stubbed rates
+│   │   ├── fuzz_steering.py  # points Schemathesis at the orders and keys the service knows
 │   │   ├── notifications/
 │   │   │   ├── __init__.py
 │   │   │   ├── test_domain.py
 │   │   │   ├── test_handlers.py
 │   │   │   └── test_routes.py
-│   │   └── orders/
-│   │       ├── __init__.py
-│   │       ├── conftest.py
-│   │       ├── test_dependencies.py
-│   │       ├── test_domain_conversion.py
-│   │       ├── test_domain_cursor.py  # cursors: round trip and refusals
-│   │       ├── test_domain_idempotency.py  # request fingerprints and key reuse
-│   │       ├── test_domain_pagination.py  # cutting pages, following cursors
-│   │       ├── test_domain_pricing.py
-│   │       ├── test_domain_properties.py
-│   │       ├── test_domain_status.py
-│   │       ├── test_repository.py
-│   │       ├── test_repository_keys.py  # the idempotency keys table
-│   │       ├── test_routes.py
-│   │       ├── test_routes_failures.py
-│   │       ├── test_routes_idempotency.py  # Idempotency-Key over HTTP
-│   │       ├── test_routes_pagination.py  # GET /v1/orders pages and cursors
-│   │       ├── test_routes_status.py
-│   │       ├── test_service_create.py
-│   │       ├── test_service_idempotency.py  # retries through the service
-│   │       ├── test_service_idempotency_race.py  # requests with one key at the same time
-│   │       ├── test_service_pagination.py  # pages through the service
-│   │       └── test_service_status.py
+│   │   ├── orders/
+│   │   │   ├── __init__.py
+│   │   │   ├── conftest.py
+│   │   │   ├── test_dependencies.py
+│   │   │   ├── test_domain_conversion.py
+│   │   │   ├── test_domain_cursor.py  # cursors: round trip and refusals
+│   │   │   ├── test_domain_idempotency.py  # request fingerprints and key reuse
+│   │   │   ├── test_domain_pagination.py  # cutting pages, following cursors
+│   │   │   ├── test_domain_pricing.py
+│   │   │   ├── test_domain_properties.py
+│   │   │   ├── test_domain_status.py
+│   │   │   ├── test_repository.py
+│   │   │   ├── test_repository_keys.py  # the idempotency keys table
+│   │   │   ├── test_routes.py
+│   │   │   ├── test_routes_failures.py
+│   │   │   ├── test_routes_idempotency.py  # Idempotency-Key over HTTP
+│   │   │   ├── test_routes_pagination.py  # GET /v1/orders pages and cursors
+│   │   │   ├── test_routes_status.py
+│   │   │   ├── test_service_create.py
+│   │   │   ├── test_service_idempotency.py  # retries through the service
+│   │   │   ├── test_service_idempotency_race.py  # requests with one key at the same time
+│   │   │   ├── test_service_pagination.py  # pages through the service
+│   │   │   └── test_service_status.py
+│   │   └── test_openapi_fuzz.py  # Schemathesis: the API against its OpenAPI document
 │   ├── ports.py  # a port nothing listens on
 │   ├── postgres.py  # a real PostgreSQL for the tests, with testcontainers
 │   ├── problems.py  # the problem a failed request answers, for the tests
@@ -216,6 +218,7 @@ my-service/
 - **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors), [request metrics]({{cookiecutter.project_slug}}/README.md#metrics) (count, errors and duration by route template, over OpenTelemetry) and an [external client with timeouts and retries]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) (exponential backoff with jitter on [tenacity](https://tenacity.readthedocs.io/), a 503 when the service stays down) and [HTTP hardening]({{cookiecutter.project_slug}}/README.md#http-hardening): CORS that is off until origins are listed, security headers (`nosniff`, framing, referrer policy, a restrictive Content-Security-Policy that keeps the docs pages working, and HSTS). See the generated README for configuration and behavior.
 - **Secrets that stay secret**: the database URL is a pydantic `SecretStr` setting, masked in `repr`, dumps, logs, problems and spans, and revealed only where it is used. Tests assert it. See [Secrets]({{cookiecutter.project_slug}}/README.md#secrets).
 - **[Rate limiting]({{cookiecutter.project_slug}}/README.md#rate-limiting)**, off until enabled, with a pure, hypothesis-tested limiter and a bounded in-memory store. See the generated README for configuration, responses, proxy trust and deployment limits.
+- **API fuzzing from the OpenAPI document**: [Schemathesis](https://schemathesis.readthedocs.io/) sends the orders API, in process and on a real PostgreSQL, the requests its document allows and many it forbids, and checks that responses follow the schema, that nothing answers a 5xx and that every failure is a problem (`make fuzz`, bounded and repeatable, run by CI). See [Fuzzing the API]({{cookiecutter.project_slug}}/README.md#fuzzing-the-api).
 - **Dependency and supply-chain checks**: dependency audits, Dependabot updates and local secret scanning. See [Dependency security]({{cookiecutter.project_slug}}/README.md#dependency-security) for their scope, schedules and maintenance.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
