@@ -14,15 +14,16 @@ my-service/
 ├── .dockerignore  # keeps .git, .venv, .env and tests out of the image build
 ├── .flake8  # wemake-python-styleguide: every rule on
 ├── .github/
+│   ├── dependabot.yml  # weekly, grouped updates of the uv lock and the GitHub Actions
 │   └── workflows/
-│       └── ci.yml  # lint, typecheck, test, image build; june on pull requests
+│       └── ci.yml  # lint, typecheck, test, dependency audit, image build; june on pull requests
 ├── .gitignore
 ├── .june/
 │   └── rules/  # june structure, layering, module and cycle rules, with examples
-├── .pre-commit-config.yaml  # ruff, wemake, mypy and june on commit
+├── .pre-commit-config.yaml  # ruff, wemake, mypy, gitleaks and june on commit
 ├── .python-version
 ├── Dockerfile  # multi-stage build with uv, non-root user, healthcheck
-├── Makefile  # make check: lint, typecheck, test, june verify
+├── Makefile  # make check: lint, typecheck, test, june verify; make audit
 ├── README.md
 ├── alembic/  # database migrations
 │   ├── env.py  # runs migrations against the service database
@@ -175,12 +176,13 @@ my-service/
 - **[loguru](https://github.com/Delgan/loguru) and OpenTelemetry** set up in `app/core/`, with request metrics. See the [generated README]({{cookiecutter.project_slug}}/README.md#logs-and-traces) for output formats, settings, request and trace correlation, access logging and exception handling.
 - **PostgreSQL with async SQLAlchemy and [Alembic](https://alembic.sqlalchemy.org/)** set up in `app/db/` and `alembic/`: declarative base, timestamp mixin, async engine with a bounded pool and a statement timeout, per-request session and migrations with `make migrate`, plus a `docker-compose.yml` for local development. The database tests start a real PostgreSQL with [testcontainers](https://testcontainers-python.readthedocs.io/), so Docker must be running.
 - **Production basics**: a [container image]({{cookiecutter.project_slug}}/README.md#container-image), separate [liveness and readiness probes with shutdown cleanup]({{cookiecutter.project_slug}}/README.md#health-and-shutdown), [RFC 9457 problem details]({{cookiecutter.project_slug}}/README.md#errors), [request metrics]({{cookiecutter.project_slug}}/README.md#metrics) (count, errors and duration by route template, over OpenTelemetry) and an [external client with timeouts and retries]({{cookiecutter.project_slug}}/README.md#pure-logic-and-io) (exponential backoff with jitter on [tenacity](https://tenacity.readthedocs.io/), a 503 when the service stays down). See the generated README for configuration and behavior.
+- **Dependency and supply-chain checks**: dependency audits, Dependabot updates and local secret scanning. See [Dependency security]({{cookiecutter.project_slug}}/README.md#dependency-security) for their scope, schedules and maintenance.
 - **ruff** with `ALL` selected, Google-style docstrings and `ruff format`; rule exceptions are configured in the generated `pyproject.toml`.
 - **mypy** in strict mode, plus extra error codes and the returns and pydantic plugins.
 - **[wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)** with every rule on and no ignores.
 - **pytest** with strict markers, plus [hypothesis](https://hypothesis.readthedocs.io/) for property tests; branch coverage is available through `make coverage`, and [mutmut](https://github.com/boxed/mutmut) mutation testing of the pure functions in `domain.py` through `make mutate`.
 - **[june](https://github.com/vicolby/june)** rules that enforce the layout, the import layers, the isolation of modules and the purity of `domain.py`; beyond that they hold no code-style rules.
-- pre-commit hooks for lint, typecheck and june, plus a GitHub Actions workflow for these checks, the tests and the image build.
+- pre-commit hooks and a GitHub Actions workflow. See the [generated README]({{cookiecutter.project_slug}}/README.md#start) for the checks each runs.
 
 ## Run the checks
 
@@ -195,4 +197,6 @@ Follow the [generated README]({{cookiecutter.project_slug}}/README.md#start) for
 | `project_description` | `A FastAPI service.` |
 | `author_name`, `author_email` | placeholders |
 
-This repository's CI generates a Python 3.14 project, runs every check on it, builds its image and probes the running container (healthcheck, non-root user, readiness without a database, graceful stop of an idle container), and runs june over the whole generated tree. Generation regressions exercise metadata escaping and the generated application through its HTTP interface.
+This repository's CI generates a Python 3.14 project, runs every check on it, builds its image and probes the running container (healthcheck, non-root user, readiness without a database, graceful stop of an idle container), audits its locked dependencies, and runs june over the whole generated tree. Generation regressions exercise metadata escaping and the generated application through its HTTP interface.
+
+Dependabot (`.github/dependabot.yml`) proposes a grouped weekly update of the GitHub Actions of this repository's workflow, without merging it.

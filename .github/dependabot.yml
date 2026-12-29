@@ -1,0 +1,13 @@
+# Weekly update pull request for the GitHub Actions of the workflow. Nothing
+# merges by itself: CI and a reviewer judge it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]

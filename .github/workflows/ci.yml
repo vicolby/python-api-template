@@ -41,6 +41,9 @@ jobs:
 
       - run: uv sync --locked
         working-directory: ${{ runner.temp }}/out/my-service
+      - name: Audit the locked dependencies
+        run: make audit
+        working-directory: ${{ runner.temp }}/out/my-service
       - run: make lint
         working-directory: ${{ runner.temp }}/out/my-service
       - run: make typecheck

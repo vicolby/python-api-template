@@ -5,12 +5,17 @@ on:
     branches: [main]
   pull_request:
   merge_group:
+  schedule:
+    # An advisory can appear after the lock was written, so the audit also
+    # runs on a quiet repository.
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
 
 jobs:
   check:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,9 +25,18 @@ jobs:
       - run: make typecheck
       - run: make test
 
+  audit:
+    # The locked dependencies, dev group included, against known vulnerabilities.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: make audit
+
   image:
     # The Dockerfile is code too: it must still build from the locked
     # dependencies.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,7 +44,7 @@ jobs:
 
   june:
     # june judges what a change adds, so it needs a pull request or merge group base.
-    if: github.event_name != 'push'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

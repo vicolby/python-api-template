@@ -1,4 +1,6 @@
-.PHONY: install run image migrate migration format lint typecheck test coverage mutate june-verify june check
+.PHONY: install run image migrate migration format lint typecheck test coverage mutate audit june-verify june check
+
+PIP_AUDIT_VERSION := 2.10.1
 
 install:  ## Install the locked dependencies and the git hooks
 	uv sync --locked
@@ -38,6 +40,9 @@ mutate:  ## Optional mutation testing of the pure functions in domain.py
 	uv run --locked mutmut run
 	uv run --locked mutmut results
 
+audit:  ## Audit the locked dependencies, dev group included, for known vulnerabilities
+	bash -o pipefail -c 'uv export --locked --no-emit-project --format requirements.txt | uvx pip-audit==$(PIP_AUDIT_VERSION) --strict --no-deps --disable-pip --requirement /dev/stdin'
+
 june-verify:  ## Check the june rules against their examples
 	june verify
 
@@ -45,4 +50,4 @@ june:  ## Judge this branch against the default branch with june
 	june verify
 	june
 
-check: lint typecheck test june-verify  ## Everything CI runs, except judging the change
+check: lint typecheck test june-verify  ## Local checks; audit and image run separately
