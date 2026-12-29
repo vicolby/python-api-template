@@ -33,13 +33,12 @@ def limited(configure: Callable[[str, str], None]) -> TestClient:
 
 
 def test_rate_limiting_is_off_by_default() -> None:
-    """No request is refused, and no answer has the headers."""
+    """No request is refused."""
     served = serve()
 
     answers = [served.get(THINGS) for _ in range(MANY)]
 
     assert {answer.status_code for answer in answers} == {HTTPStatus.OK}
-    assert "ratelimit-limit" not in answers[0].headers
 
 
 def test_the_variables_set_the_limit(
@@ -56,8 +55,6 @@ def test_the_variables_set_the_limit(
     statuses = [answer.status_code for answer in answers]
     assert statuses.count(HTTPStatus.OK) == FEW
     assert statuses[-1] == TOO_MANY
-    assert answers[0].headers["ratelimit-limit"] == str(FEW)
-    assert answers[0].headers["ratelimit-reset"] == "30"
     assert answers[-1].headers["retry-after"] in {"29", "30"}
 
 
@@ -79,7 +76,7 @@ def test_a_refusal_has_an_id_and_the_hardening(
 def test_a_browser_may_read_the_refusal(
     configure: Callable[[str, str], None],
 ) -> None:
-    """The 429 carries the CORS permission of a listed origin."""
+    """A listed origin may read the 429 and its ``Retry-After``."""
     configure(ORIGINS, APP)
     configure(ENABLED, ON)
     configure(REQUESTS, "1")
@@ -90,6 +87,9 @@ def test_a_browser_may_read_the_refusal(
 
     assert refused.status_code == TOO_MANY
     assert refused.headers[ALLOW_ORIGIN] == APP
+    exposed = refused.headers["access-control-expose-headers"].split(",")
+    assert "retry-after" in {name.strip().lower() for name in exposed}
+    assert "retry-after" in refused.headers
 
 
 def test_the_health_routes_stay_available(limited: TestClient) -> None:

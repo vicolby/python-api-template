@@ -24,6 +24,11 @@ def forwarded(address: str) -> dict[str, str]:
     return {PROXY: address}
 
 
+def lines(forged: str, appended: str) -> list[tuple[str, str]]:
+    """Send the header twice: the caller's line, then the proxy's."""
+    return [(PROXY, forged), (PROXY, appended)]
+
+
 def test_clients_have_a_limit_each() -> None:
     """Another address is not refused for the first one's requests."""
     application = build_app(Clock())
@@ -69,6 +74,17 @@ def test_an_address_the_caller_forged_is_no_help() -> None:
 
     forged = f"{SAW.format(LIMIT)}, {PROXYS_OWN}"
     refused = client.get(THINGS, headers=forwarded(forged))
+
+    assert refused.status_code == TOO_MANY
+
+
+def test_a_line_the_caller_forged_is_no_help() -> None:
+    """A proxy may add a line of its own: its last line is the client."""
+    client = client_of(build_app(Clock(), proxy_header=PROXY))
+    for index in range(LIMIT):
+        client.get(THINGS, headers=lines(SAW.format(index), PROXYS_OWN))
+
+    refused = client.get(THINGS, headers=lines(SAW.format(LIMIT), PROXYS_OWN))
 
     assert refused.status_code == TOO_MANY
 

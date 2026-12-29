@@ -10,7 +10,7 @@ ALICE: Final = "203.0.113.1"
 BOB: Final = "203.0.113.2"
 CAROL: Final = "203.0.113.3"
 V4: Final = "203.0.113.9"
-NETWORK: Final = "2001:db8:1:2::/64"
+V6: Final = "2001:db8:1:2::1"
 
 
 @pytest.mark.parametrize(
@@ -19,14 +19,14 @@ NETWORK: Final = "2001:db8:1:2::/64"
         (V4, V4),
         (f" {V4} ", V4),
         (f"::ffff:{V4}", V4),
-        ("2001:db8:1:2:3:4:5:6", NETWORK),
-        ("2001:db8:1:2:ffff::1", NETWORK),
-        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),
-        ("::1", "::/64"),
+        (V6, V6),
+        ("2001:DB8:1:2:0:0:0:1", V6),
+        ("2001:db8:1:2::2", "2001:db8:1:2::2"),
+        ("::1", "::1"),
     ],
 )
 def test_an_address_names_its_client(text: str, client: str) -> None:
-    """IPv4 clients are told by address, IPv6 ones by their /64 network."""
+    """A client is told by its exact address, written one way."""
     assert parse_address(text) == client
 
 

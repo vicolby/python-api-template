@@ -32,21 +32,18 @@ def test_the_first_request_starts_a_window() -> None:
 
     assert window == Window(ends=LATER, count=1)
     assert decision.allowed
-    assert decision.limit == LIMIT
-    assert decision.remaining == LIMIT - 1
     assert decision.reset == WINDOW
 
 
 def test_requests_count_down_to_the_limit() -> None:
-    """The last request allowed has nothing left, the next is refused."""
+    """The requests up to the limit are allowed, the next is refused."""
     store = WindowStore(POLICY)
 
     decisions = [hit(store) for _ in range(LIMIT + 1)]
 
     allowed = [decision.allowed for decision in decisions]
-    remaining = [decision.remaining for decision in decisions]
     assert allowed == [True, True, True, False]
-    assert remaining == [2, 1, 0, 0]
+    assert store.windows[ALICE].count == LIMIT
 
 
 def test_reset_rounds_up_to_whole_seconds() -> None:
@@ -77,7 +74,8 @@ def test_a_window_that_ended_starts_again() -> None:
         hit(store)
 
     assert not store.hit(ALICE, LATER - 0.5).allowed
-    assert store.hit(ALICE, LATER).remaining == LIMIT - 1
+    assert store.hit(ALICE, LATER).allowed
+    assert store.windows[ALICE] == Window(ends=LATER + WINDOW, count=1)
 
 
 def test_clients_are_counted_apart() -> None:
@@ -107,7 +105,7 @@ def test_the_oldest_window_goes_when_full() -> None:
     store.hit(ALICE, START)
     store.hit(BOB, START + 1)
 
-    assert store.hit(CAROL, START + 2).remaining == LIMIT - 1
+    assert store.hit(CAROL, START + 2).allowed
 
     assert len(store) == POLICY.max_clients
     assert set(store.windows) == {BOB, CAROL}
@@ -119,6 +117,7 @@ def test_a_known_client_never_evicts_another() -> None:
     store.hit(ALICE, START)
     store.hit(BOB, START + 1)
 
-    assert store.hit(ALICE, START + 2).remaining == LIMIT - 2
+    assert store.hit(ALICE, START + 2).allowed
+    assert store.windows[ALICE].ends == LATER
 
     assert set(store.windows) == {ALICE, BOB}

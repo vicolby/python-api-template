@@ -232,7 +232,7 @@ Describe a route's failures in its `responses` with `problem_docs("No such order
 | `{{ cookiecutter.__env_prefix }}CORS_ALLOWED_ORIGINS` | none | the origins a browser page may call the API from, separated by commas |
 | `{{ cookiecutter.__env_prefix }}CORS_ALLOWED_METHODS` | `GET,POST,PUT,PATCH,DELETE` | the methods a preflight allows |
 | `{{ cookiecutter.__env_prefix }}CORS_ALLOWED_HEADERS` | `Authorization,Content-Type,X-Request-ID` | the request headers a preflight allows |
-| `{{ cookiecutter.__env_prefix }}CORS_EXPOSE_HEADERS` | `X-Request-ID` | the response headers a page may read, beyond the safelisted ones |
+| `{{ cookiecutter.__env_prefix }}CORS_EXPOSE_HEADERS` | `X-Request-ID,Retry-After` | the response headers a page may read, beyond the safelisted ones |
 | `{{ cookiecutter.__env_prefix }}CORS_ALLOW_CREDENTIALS` | `false` | cookies and authorization on cross-origin calls |
 | `{{ cookiecutter.__env_prefix }}CORS_MAX_AGE` | 600 | seconds a browser may keep the answer to a preflight |
 | `{{ cookiecutter.__env_prefix }}HSTS_ENABLED` | `true` | `Strict-Transport-Security` on or off: off for a service that is never served over HTTPS |
@@ -266,28 +266,25 @@ The one caveat of the policy is the documentation: Swagger UI (`/docs`) and ReDo
 | `{{ cookiecutter.__env_prefix }}RATE_LIMIT_PROXY_HEADER` | none | the header a proxy you trust sets to the client's address, such as `X-Forwarded-For` or `X-Real-IP`; none means the address of the connection |
 | `{{ cookiecutter.__env_prefix }}RATE_LIMIT_MAX_CLIENTS` | 10000 | clients whose counts are kept at once: the bound on the memory of the limiter |
 
-Every answer to a limited request, the refusals included, says where the client stands, with the `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` headers of the [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/): the limit, the requests left in the window and the whole seconds until it ends. A request over the limit is answered with a 429 [problem](#errors) and a `Retry-After` header of the same number of seconds, so a client that waits that long is served again:
+A request over the limit is answered with a 429 [problem](#errors) and a `Retry-After` header of the whole seconds until the window ends, so a client that waits that long is served again:
 
 ```http
 HTTP/1.1 429 Too Many Requests
 content-type: application/problem+json
-ratelimit-limit: 100
-ratelimit-remaining: 0
-ratelimit-reset: 42
 retry-after: 42
 
 {"type":"about:blank","title":"Too Many Requests","status":429,"detail":"Too many requests: try again later."}
 ```
 
-The routes under `/health` are never limited or counted, since a platform probes them from one address and a limit would restart or unroute a healthy service. A refused request goes through the request context, so it has a request id and an access record (with no route, since none was matched), and through the CORS and security headers, so a browser page can read the 429.
+The routes under `/health` are never limited or counted, since a platform probes them from one address and a limit would restart or unroute a healthy service. A refused request goes through the request context, so it has a request id and an access record (with no route, since none was matched), and through the CORS and security headers, so a browser page can read the 429; `Retry-After` is in the default `CORS_EXPOSE_HEADERS`, so the page can read the wait too.
 
-**Who the client is.** By default it is the address of the connection, which behind a proxy is the proxy's. Set `RATE_LIMIT_PROXY_HEADER` to the header your proxy sets, and only when it sets it: a proxy that does not overwrite or append to the header lets any caller choose its own address, and so its own limit. The last address of the header's list is the one used, since a proxy appends the address it saw to what the caller sent and the earlier ones are the caller's claims. A missing or malformed header falls back to the address of the connection. An IPv6 client is told by its `/64` network, so that the addresses of one host are one client; an IPv4 address, or an IPv4 address mapped into IPv6, is itself.
+**Who the client is.** By default it is the address of the connection, which behind a proxy is the proxy's. Set `RATE_LIMIT_PROXY_HEADER` to the header your proxy sets, and only when it sets it: a proxy that does not overwrite or append to the header lets any caller choose its own address, and so its own limit. The last address of the header's list is the one used, its last line if the header comes more than once, since a proxy appends the address it saw to what the caller sent and the earlier ones are the caller's claims. A missing or malformed header falls back to the address of the connection. A client is its exact address, IPv4 or IPv6; an IPv4 address mapped into IPv6 is the same client as the IPv4 address.
 
 **What it does not do.** The counts live in the memory of one process: with several workers or instances, each one has its own, and a client may make that limit's requests to each of them. A limit that holds across instances needs a shared store such as Redis, which this template does not include; the pure logic in `app/core/limiter.py` decides from the counts it is given, so a store of your own can replace `WindowStore` without changing it. The counts are lost when the process restarts. A fixed window lets a client use its limit twice around the end of a window, so at most twice the limit in any window of that length. There are no limits per user or per route, and no authentication: it limits by address only.
 
 **Memory.** `WindowStore` keeps one count and one end time per client, and at most `RATE_LIMIT_MAX_CLIENTS` of them (about a few hundred bytes each, so the default is a few megabytes at most), however many addresses ask. Windows that have ended are dropped as requests come. When the store is full and a new client arrives, the window that started first is dropped to make room: it is the one closest to ending, so the client it forgets is the closest to a fresh window anyway, and a flood of addresses can only free the counts of others for what is left of their windows. Raise the setting with the number of distinct clients you expect in one window.
 
-**In the code.** `app/core/limiter.py` is pure: `count_request` and `WindowStore` take the time as an argument and never read a clock, and `pick_client` names the client from the addresses it is given. `app/core/rate_limit.py` is the IO shell: an ASGI middleware that reads the monotonic clock, the connection and the header, answers the 429, adds the headers, and is added inside the request context by `configure_rate_limit`. Its tests move a `Clock` instead of waiting, and `tests/core/test_limiter_properties.py` checks with [hypothesis](https://hypothesis.readthedocs.io/) that the store stays within its bound and that no client is allowed more than the limit in a window. `DOMAIN01` keeps `domain.py` from importing the middleware.
+**In the code.** `app/core/limiter.py` is pure: `count_request` and `WindowStore` take the time as an argument and never read a clock, and `pick_client` names the client from the addresses it is given. `app/core/rate_limit.py` is the IO shell: an ASGI middleware that reads the monotonic clock, the connection and the header, answers the 429, and is added inside the request context by `configure_rate_limit`. Its tests move a `Clock` instead of waiting, and `tests/core/test_limiter_properties.py` checks with [hypothesis](https://hypothesis.readthedocs.io/) that the store stays within its bound and that no client is allowed more than the limit in a window. `DOMAIN01` keeps `domain.py` from importing the middleware.
 
 ## Health and shutdown
 

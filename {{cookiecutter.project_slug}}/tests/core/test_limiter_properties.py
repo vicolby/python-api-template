@@ -91,7 +91,7 @@ def test_a_decision_agrees_with_its_window(
     now: float,
     left: float,
 ) -> None:
-    """The remaining, the reset and the verdict agree with the count."""
+    """The reset and the verdict agree with the count."""
     window = Window(
         ends=now + min(left, policy.window),
         count=min(counted, policy.limit),
@@ -99,11 +99,9 @@ def test_a_decision_agrees_with_its_window(
 
     after, decision = count_request(window, now, policy)
 
-    assert 0 <= decision.remaining <= policy.limit
     assert 1 <= decision.reset <= policy.window
     assert decision.allowed == (window.count < policy.limit)
     assert after.count == min(window.count + 1, policy.limit)
-    assert decision.remaining == policy.limit - after.count
 
 
 @given(policy=policies, now=st.floats(min_value=0, max_value=MAX_TIME))
@@ -112,11 +110,11 @@ def test_a_full_window_that_ended_is_forgotten(
     now: float,
 ) -> None:
     """After its end, a full window is as good as none."""
-    _, decision = count_request(
+    after, decision = count_request(
         Window(ends=now, count=policy.limit),
         now,
         policy,
     )
 
     assert decision.allowed
-    assert decision.remaining == policy.limit - 1
+    assert after.count == 1

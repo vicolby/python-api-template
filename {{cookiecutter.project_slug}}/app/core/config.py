@@ -110,7 +110,7 @@ class Settings(BaseSettings):
         "X-Request-ID",
     )
     # Response headers a browser lets a page read, beyond the safelisted.
-    cors_expose_headers: CommaSeparated = ("X-Request-ID",)
+    cors_expose_headers: CommaSeparated = ("X-Request-ID", "Retry-After")
     # Cookies and authorization on cross-origin calls; never with ``*``.
     cors_allow_credentials: bool = False
     # Seconds a browser may keep the answer to a preflight.

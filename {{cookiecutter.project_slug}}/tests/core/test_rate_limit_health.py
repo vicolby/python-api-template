@@ -15,7 +15,6 @@ from tests.core.limited import (
     use_up,
 )
 
-REMAINING: Final = "ratelimit-remaining"
 TOO_MANY: Final = HTTPStatus.TOO_MANY_REQUESTS
 ROOT: Final = "/api"
 ROOTED: Final = ROOT + LIVE
@@ -23,14 +22,14 @@ ROOTED: Final = ROOT + LIVE
 
 @pytest.mark.parametrize("path", [LIVE, "/health/ready"])
 def test_the_health_routes_are_never_limited(path: str) -> None:
-    """A platform's probes are not counted, and carry no limit headers."""
+    """A platform's probes are not counted against the client's limit."""
     client = client_of(build_app(Clock()))
 
     answers = [client.get(path) for _ in range(LIMIT + 1)]
+    served = [things(client) for _ in range(LIMIT)]
 
     assert {answer.status_code for answer in answers} == {HTTPStatus.OK}
-    assert "ratelimit-limit" not in answers[0].headers
-    assert things(client).headers[REMAINING] == str(LIMIT - 1)
+    assert {answer.status_code for answer in served} == {HTTPStatus.OK}
 
 
 def test_only_the_health_routes_are_exempt() -> None:

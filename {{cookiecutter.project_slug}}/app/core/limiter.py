@@ -19,9 +19,6 @@ from collections import OrderedDict
 from typing import Final
 
 UNKNOWN_CLIENT: Final = "unknown"
-# The size of the network an IPv6 client is told by: a household or a host
-# is given a whole one, so its other addresses are not a way around the limit.
-IPV6_PREFIX: Final = 64
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -43,11 +40,9 @@ class Window:
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Decision:
-    """The answer to one request, and what to tell the client of its limit."""
+    """The answer to one request, and when to tell the client to come back."""
 
     allowed: bool
-    limit: int
-    remaining: int
     # Whole seconds until the count starts again: at least 1, at most the
     # window, so that a client told to wait that long is not early.
     reset: int
@@ -69,20 +64,9 @@ def count_request(
     # Adding and taking away a float may leave a hair over the window.
     reset = min(policy.window, math.ceil(window.ends - now))
     if window.count >= policy.limit:
-        return window, Decision(
-            allowed=False,
-            limit=policy.limit,
-            remaining=0,
-            reset=reset,
-        )
+        return window, Decision(allowed=False, reset=reset)
     counted = dataclasses.replace(window, count=window.count + 1)
-    remaining = policy.limit - counted.count
-    return counted, Decision(
-        allowed=True,
-        limit=policy.limit,
-        remaining=remaining,
-        reset=reset,
-    )
+    return counted, Decision(allowed=True, reset=reset)
 
 
 class WindowStore:
@@ -130,18 +114,15 @@ class WindowStore:
 def parse_address(text: str) -> str | None:
     """Name the client behind an IP address, or ``None`` if it is not one.
 
-    An IPv4 address names a client, and so does an IPv4 address mapped into
-    IPv6. An IPv6 address names its network of ``IPV6_PREFIX`` bits.
+    An address names a client in its compressed form, and an IPv4 address
+    mapped into IPv6 names the same client as the IPv4 address.
     """
     try:
         address = ipaddress.ip_address(text.strip())
     except ValueError:
         return None
     if isinstance(address, ipaddress.IPv6Address):
-        if address.ipv4_mapped is not None:
-            return str(address.ipv4_mapped)
-        network = ipaddress.IPv6Network((address, IPV6_PREFIX), strict=False)
-        return str(network)
+        return str(address.ipv4_mapped or address)
     return str(address)
 
 
