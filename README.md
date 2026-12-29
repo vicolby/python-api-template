@@ -102,6 +102,7 @@ my-service/
 │   │   ├── test_logs_text.py
 │   │   ├── test_metrics.py
 │   │   ├── test_metrics_labels.py  # route templates, never raw paths
+│   │   ├── test_metrics_shutdown.py  # pending metrics export on shutdown
 │   │   ├── test_middleware.py
 │   │   ├── test_routes.py
 │   │   ├── test_routes_database.py  # readiness follows a real database

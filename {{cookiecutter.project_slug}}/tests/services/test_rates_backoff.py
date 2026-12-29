@@ -8,10 +8,10 @@ import httpx
 import pytest
 
 from app.services.rates import RatesUnavailableError
-from app.services.retry import MAX_BACKOFF
 from tests.services.rates_api import EURO, Api, quote
 
 BACKOFF: Final = 1.0
+EXPECTED_CAP: Final = 5.0
 FLOORS: Final = (1.0, 2.0, 4.0, 8.0, 16.0)
 BAD_GATEWAY: Final = httpx.Response(HTTPStatus.BAD_GATEWAY)
 JITTER: Final = 0.25
@@ -20,7 +20,7 @@ JITTERED_PAUSES: Final = (1.25, 2.25, 4.25)
 
 @pytest.mark.anyio
 async def test_pauses_double_and_are_bounded() -> None:
-    """Each pause is the base doubled, plus up to the base of jitter."""
+    """The documented doubling, additive jitter and five-second cap hold."""
     api = Api.answering(BAD_GATEWAY)
 
     client = api.client(attempts=len(FLOORS) + 1, backoff=BACKOFF)
@@ -30,8 +30,8 @@ async def test_pauses_double_and_are_bounded() -> None:
 
     assert len(api.pauses) == len(FLOORS)
     for pause, floor in zip(api.pauses, FLOORS, strict=True):
-        assert min(floor, MAX_BACKOFF) <= pause
-        assert pause <= min(floor + BACKOFF, MAX_BACKOFF)
+        assert min(floor, EXPECTED_CAP) <= pause
+        assert pause <= min(floor + BACKOFF, EXPECTED_CAP)
 
 
 @pytest.mark.anyio
