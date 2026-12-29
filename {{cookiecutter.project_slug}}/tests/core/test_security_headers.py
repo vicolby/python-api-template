@@ -1,6 +1,7 @@
 """Security headers, on the responses of the API."""
 
 from http import HTTPStatus
+from types import MappingProxyType
 
 import pytest
 
@@ -10,41 +11,51 @@ HEALTH = "/health/live"
 POLICY = "content-security-policy"
 DENIED = "'none'"
 SELF = "'self'"
-ROUTE_PREFIXES = [
+ROUTE_PREFIXES = (
     ("", ""),
     ("/api", "/api"),
     ("/api/v1", "/api/v1"),
     ("/docs", "/docs"),
     ("/api", ""),
-]
-API_RESTRICTIONS = {
-    "default-src": {DENIED},
-    "frame-ancestors": {DENIED},
-    "base-uri": {DENIED},
-    "form-action": {DENIED},
-}
-DOCS_RESOURCES = {
-    "default-src": {DENIED},
-    "script-src": {SELF, "'unsafe-inline'", "https://cdn.jsdelivr.net"},
-    "style-src": {
-        SELF,
-        "'unsafe-inline'",
-        "https://cdn.jsdelivr.net",
-        "https://fonts.googleapis.com",
-    },
-    "font-src": {"https://fonts.gstatic.com"},
-    "img-src": {
-        SELF,
-        "data:",
-        "https://fastapi.tiangolo.com",
-        "https://cdn.redoc.ly",
-    },
-    "connect-src": {SELF},
-    "worker-src": {"blob:"},
-    "frame-ancestors": {DENIED},
-    "base-uri": {DENIED},
-    "form-action": {SELF},
-}
+)
+API_RESTRICTIONS = MappingProxyType(
+    {
+        "default-src": frozenset((DENIED,)),
+        "frame-ancestors": frozenset((DENIED,)),
+        "base-uri": frozenset((DENIED,)),
+        "form-action": frozenset((DENIED,)),
+    }
+)
+DOCS_RESOURCES = MappingProxyType(
+    {
+        "default-src": frozenset((DENIED,)),
+        "script-src": frozenset(
+            (SELF, "'unsafe-inline'", "https://cdn.jsdelivr.net")
+        ),
+        "style-src": frozenset(
+            (
+                SELF,
+                "'unsafe-inline'",
+                "https://cdn.jsdelivr.net",
+                "https://fonts.googleapis.com",
+            )
+        ),
+        "font-src": frozenset(("https://fonts.gstatic.com",)),
+        "img-src": frozenset(
+            (
+                SELF,
+                "data:",
+                "https://fastapi.tiangolo.com",
+                "https://cdn.redoc.ly",
+            )
+        ),
+        "connect-src": frozenset((SELF,)),
+        "worker-src": frozenset(("blob:",)),
+        "frame-ancestors": frozenset((DENIED,)),
+        "base-uri": frozenset((DENIED,)),
+        "form-action": frozenset((SELF,)),
+    }
+)
 
 
 def directives(policy: str) -> dict[str, set[str]]:

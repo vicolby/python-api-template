@@ -1,0 +1,14 @@
+id: ERROR01
+valid:
+  - "from app.core.exceptions import NotFoundError"
+  - "raise NotFoundError(f'No order {order_id}')"
+  - "from fastapi import APIRouter, Depends"
+  - "class OrderNotFoundError(NotFoundError):\n    pass"
+invalid:
+  - "from fastapi import HTTPException"
+  - "from fastapi import APIRouter, HTTPException"
+  - "from fastapi import (\n    APIRouter,\n    HTTPException,\n)"
+  - "from starlette.exceptions import HTTPException"
+  - "from fastapi import HTTPException as HttpError"
+  - "import fastapi\nraise fastapi.HTTPException(404)"
+  - "raise HTTPException(status_code=404, detail='no')"

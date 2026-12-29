@@ -1,0 +1,7 @@
+# Tests mirror the modules of app/modules/.
+id: LAYOUT05
+kind: structure
+severity: error
+message: "tests/modules/<module>/ mirrors app/modules/<module>/ and holds __init__.py and test_routes.py. Fix: add the missing file, or rename the directory after the module it tests."
+match: "tests/modules/{module}/"
+require: ["/app/modules/{module}/", __init__.py, test_routes.py]

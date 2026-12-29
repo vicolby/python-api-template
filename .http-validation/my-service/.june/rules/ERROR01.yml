@@ -1,0 +1,15 @@
+# One error format: modules raise the core's exceptions, never their own HTTP errors.
+id: ERROR01
+language: python
+severity: error
+message: "A module must not use HTTPException: it sets an error shape of its own. Fix: raise an ApiError subclass from app/core/exceptions.py, such as NotFoundError or ConflictError, or make your exception subclass one; the handlers in app/core/ answer it as an RFC 9457 problem."
+note: "Every failure of the API is answered as application/problem+json by the handlers in app/core/exception_handlers.py, which map the ApiError subclasses to their status. A module that raises HTTPException, or builds its own error response, gives callers a second shape to parse."
+files:
+  - app/modules/**/*.py
+  - app/*/routes.py
+  - app/*/dependencies.py
+  - app/*/service.py
+  - app/*/services.py
+rule:
+  kind: identifier
+  regex: '^HTTPException$'

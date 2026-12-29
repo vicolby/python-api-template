@@ -1,0 +1,23 @@
+id: DOMAIN02
+valid:
+  - "import dataclasses"
+  - "from decimal import Decimal"
+  - "from returns.result import Failure, Result, Success"
+  - "from app.modules.orders.models import Order"
+  - "from collections.abc import Sequence"
+invalid:
+  - "from sqlalchemy import select"
+  - "from sqlalchemy.orm import Session"
+  - "import sqlalchemy as sa"
+  - "import httpx"
+  - "from httpx import AsyncClient"
+  - "from fastapi import HTTPException"
+  - "from loguru import logger"
+  - "from opentelemetry import trace"
+  - "import opentelemetry.trace"
+  - "import logging"
+  - "from alembic import op"
+  - "from psycopg import connect"
+  - "import requests"
+  - "import dataclasses, httpx"
+  - "from sqlalchemy import (\n    select,\n)"

@@ -151,7 +151,7 @@ def test_error_responses_follow_the_origin_policy(
 
 
 @pytest.mark.usefixtures("unreachable_database")
-def test_a_database_outage_is_readable_by_a_listed_origin(
+def test_a_listed_origin_reads_a_database_outage(
     configure: Callable[[str, str], None],
 ) -> None:
     """A real order request exposes the documented 500 problem to a browser."""
@@ -170,19 +170,21 @@ def test_a_database_outage_is_readable_by_a_listed_origin(
     )
 
 
-@pytest.mark.parametrize("origin", [APP, OTHER])
+@pytest.mark.parametrize(
+    ("origin", "status"),
+    [(APP, HTTPStatus.OK), (OTHER, HTTPStatus.BAD_REQUEST)],
+)
 def test_preflights_carry_security_headers(
     configure: Callable[[str, str], None],
     origin: str,
+    status: HTTPStatus,
 ) -> None:
     """Both allowed and refused preflights carry the documented safeguards."""
     configure(ORIGINS, APP)
 
     response = serve().options(HEALTH, headers=preflight(origin))
 
-    assert response.status_code == (
-        HTTPStatus.OK if origin == APP else HTTPStatus.BAD_REQUEST
-    )
+    assert response.status_code == status
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["referrer-policy"] == "no-referrer"

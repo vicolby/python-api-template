@@ -1,0 +1,7 @@
+id: CYCLE02
+kind: cycles
+severity: error
+message: "Modules must not import each other in a circle. Fix: move the shared code to app/core/, or let one module pass what the other needs as an argument."
+among: "app/{module}/"
+ignores: ["tests/**", "app/core", "app/db", "app/extensions", "app/services", "app/utils", "app/modules"]
+skip: [type_checking]

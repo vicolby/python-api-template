@@ -1,0 +1,10 @@
+# The app package: entry points at the top, everything else in packages.
+# Clients of external services (a mailer, an object store) go in services/.
+id: LAYOUT01
+kind: structure
+severity: error
+message: "app/ holds __init__.py, main.py, routes.py, hub.py, core/, db/ and modules/; its other files are config.py and exceptions.py. Fix: add the missing entry, or move the file into core/, a module or another package."
+match: app/
+require: [__init__.py, main.py, routes.py, hub.py, core/, db/, modules/]
+extra: error
+allow: [config.py, exceptions.py, "*/"]

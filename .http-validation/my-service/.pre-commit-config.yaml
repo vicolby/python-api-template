@@ -1,0 +1,30 @@
+# Install with `make install`. The local hooks run the tools pinned in uv.lock.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --locked ruff check --force-exclude
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --locked ruff format --check --force-exclude
+        language: system
+        types: [python]
+      - id: wemake-python-styleguide
+        name: wemake-python-styleguide
+        entry: uv run --locked flake8
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run --locked mypy .
+        language: system
+        types: [python]
+        pass_filenames: false
+  # june runs the june on PATH: `brew install vicolby/tap/june`, at the version below.
+  - repo: https://github.com/vicolby/june
+    rev: v0.6.0
+    hooks:
+      - id: june

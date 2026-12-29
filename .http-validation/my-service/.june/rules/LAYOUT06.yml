@@ -1,0 +1,7 @@
+# Tests mirror the packages directly in app/.
+id: LAYOUT06
+kind: structure
+severity: error
+message: "tests/<package>/ mirrors app/<package>/ and holds __init__.py. Fix: add __init__.py, or rename the directory after the package it tests."
+match: "tests/{package}/"
+require: ["/app/{package}/", __init__.py]
