@@ -46,9 +46,6 @@ NASTY: Final = (
     "%00",
 )
 """Text the document allows, and the service must hold, not fail on."""
-CENTS: Final = 100
-PRICES: Final = 99_999_999
-"""A price has at most eight digits, two of them after the point."""
 POSITIVE: Final = GenerationMode.POSITIVE
 EVERY_OTHER: Final = 2
 EVERY_FOURTH: Final = 4
@@ -67,19 +64,11 @@ def first_order() -> Order:
     return {LINES: [book], CURRENCY: "EUR"}
 
 
-def price_of(roll: int) -> str:
-    """Name a price, up to the most the API takes, from a number."""
-    return str((roll % PRICES + 1) / CENTS)
-
-
 def fill(line: object, roll: int) -> object:
-    """Price a generated line, and give one in three a nasty sku."""
-    if not isinstance(line, dict):
-        return line
-    known = {"unit_price": price_of(roll)}
-    if roll % LINES_IN_THREE == 0:
-        known["sku"] = NASTY[roll % len(NASTY)]
-    return line | known
+    """Give one in three generated lines a nasty sku."""
+    if isinstance(line, dict) and roll % LINES_IN_THREE == 0:
+        return line | {"sku": NASTY[roll % len(NASTY)]}
+    return line
 
 
 def with_promo(order: Order, promo: str | None) -> Order:
@@ -91,7 +80,7 @@ def with_promo(order: Order, promo: str | None) -> Order:
 def accepted(body: Order, roll: int) -> Order:
     """Fill a generated order with what the service knows, and no more.
 
-    The quantities and the number of lines stay as generated.
+    The prices, quantities and number of lines stay as generated.
     """
     order = body | {CURRENCY: CURRENCIES[roll % len(CURRENCIES)]}
     lines = body.get(LINES)
@@ -121,10 +110,12 @@ class Steering:
         known = self.order_ids[roll % len(self.order_ids)]
         if "order_id" in case.path_parameters and roll % EVERY_OTHER:
             case.path_parameters["order_id"] = str(known)
-        if case.operation.path == ORDERS and case.method == "GET":
-            case.query = {"limit": 1 + roll % PLACED}
-            if roll % EVERY_OTHER:
-                case.query["cursor"] = encode_cursor(known)
+        if (
+            case.operation.path == ORDERS
+            and case.method == "GET"
+            and roll % EVERY_OTHER
+        ):
+            case.query["cursor"] = encode_cursor(known)
         if case.operation.path == ORDERS and case.method == "POST":
             self.place(case, roll)
         return case
