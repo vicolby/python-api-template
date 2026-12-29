@@ -27,12 +27,12 @@ make check                  # lint, typecheck, test, june verify
 | `make migration m="add notes"` | `alembic revision --autogenerate`: writes a migration from the changes to the ORM models |
 | `make run` | `uvicorn` with reload and without its own access log, which the app's access record replaces |
 | `make image` | `docker build`: the container image of the service, described in [Container image](#container-image) |
-| `make audit` | `pip-audit`: checks every locked dependency, dev group included, against known vulnerabilities; needs network access, so `make check` leaves it out |
+| `make audit` | Dependency vulnerability scan; see [Dependency security](#dependency-security) for scope and failure handling. Requires network access and runs separately from `make check` |
 | `make june-verify` | `june verify`: every rule in `.june/rules` against its examples |
 | `make june` | `june verify`, then judges this branch against the default branch |
 | `make format` | `ruff format` and `ruff check --fix` |
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main`, pull requests and merge groups, builds the image, audits the locked dependencies, and runs june on pull requests and merge groups. The audit also runs every Monday, because an advisory can appear after the lock was written.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck and test on pushes to `main`, pull requests and merge groups, builds the image, and runs june on pull requests and merge groups. See [Dependency security](#dependency-security) for dependency audit coverage and local secret scanning.
 
 ## Layout
 
@@ -222,11 +222,11 @@ The image logs JSON (`{{ cookiecutter.__env_prefix }}LOG_FORMAT=json`) and liste
 
 ## Dependency security
 
-`make audit` exports the locked dependencies of `uv.lock`, dev group included, and checks them with [pip-audit](https://github.com/pypa/pip-audit) against the Python Packaging Advisory Database. A known vulnerability or a package it cannot check fails the target, and so the `audit` job of CI. The job runs on pushes, pull requests, merge groups and weekly, so an advisory published later fails the build until `uv lock --upgrade-package <name>` moves the package to a fixed release. To accept one that has no fix yet, add `--ignore-vuln <id>` to the `audit` target in the `Makefile`, with a comment that names the reason. The version of pip-audit is `PIP_AUDIT_VERSION` in the `Makefile`.
+`make audit` exports the locked dependencies of `uv.lock`, dev group included, and checks them with [pip-audit](https://github.com/pypa/pip-audit) against the Python Packaging Advisory Database. An export failure, a known vulnerability or a package it cannot check fails the target, and so the `audit` job of CI. The job runs on pushes to `main`, pull requests, merge groups and every Monday, because an advisory can appear after the lock was written. Upgrade a vulnerable package with `uv lock --upgrade-package <name>` once a fixed release is available. To accept one that has no fix yet, add `--ignore-vuln <id>` to the `audit` target in the `Makefile`, with a comment that names the reason. The version of pip-audit is `PIP_AUDIT_VERSION` in the `Makefile`.
 
-`.github/dependabot.yml` asks [Dependabot](https://docs.github.com/en/code-security/dependabot) every week for one pull request that updates the `uv.lock` dependencies and one that updates the GitHub Actions in `.github/workflows/`. A release younger than 7 days is not proposed; security updates ignore that wait. Nothing merges by itself: CI and a reviewer judge each pull request. Dependabot does not update the `PIP_AUDIT_VERSION` of the `Makefile`, the `rev` of the hooks in `.pre-commit-config.yaml` (run `uv run pre-commit autoupdate`), nor the base images of the `Dockerfile`.
+`.github/dependabot.yml` configures [Dependabot](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference) to check weekly for version updates, grouping eligible updates into one pull request for the uv dependencies and one for the GitHub Actions in `.github/workflows/`. A release younger than 7 days is not proposed; security updates ignore that wait and are not covered by these version-update groups. Nothing merges by itself: CI and a reviewer judge each pull request. Dependabot does not update the `PIP_AUDIT_VERSION` of the `Makefile`, the `rev` of the hooks in `.pre-commit-config.yaml` (run `uv run pre-commit autoupdate`), nor the base images of the `Dockerfile`.
 
-The `gitleaks` hook of pre-commit scans the staged changes for secrets before each commit, locally, with no service. It sees only what is committed from this machine, so also turn on secret scanning and push protection in the repository settings of GitHub (Settings, Advanced Security), which scan every push.
+The `gitleaks` hook of pre-commit scans staged changes for secrets locally, with no service. It runs only where the hooks are installed and enabled. Also enable [secret scanning](https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning) and [push protection](https://docs.github.com/en/code-security/concepts/secret-security/push-protection) in GitHub's repository security settings where available, to detect exposed credentials in the repository and block pushes containing supported secret patterns.
 
 ## june rules
 

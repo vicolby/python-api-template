@@ -50,4 +50,4 @@ june:  ## Judge this branch against the default branch with june
 	june verify
 	june
 
-check: lint typecheck test june-verify  ## Everything CI runs, except judging the change
+check: lint typecheck test june-verify  ## Local checks; audit and image run separately
